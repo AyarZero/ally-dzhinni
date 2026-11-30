@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -12,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("AllY")]
 [assembly: AssemblyDescription("AllY · Джинни — локальный клиент")]
 [assembly: AssemblyProduct("AllY · Джинни")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.1.3.0")]
+[assembly: AssemblyFileVersion("0.1.3.0")]
 
 namespace AllYLaunchers
 {
@@ -21,7 +22,7 @@ namespace AllYLaunchers
     {
         private const int ATTACH_PARENT_PROCESS = -1;
         private static readonly Regex AnsiRegex = new Regex(@"\x1B\[[0-9;?]*[ -/]*[@-~]", RegexOptions.Compiled);
-        private static readonly Regex ElectronPctRegex = new Regex(@"Downloading\s+electron[^\r\n]*?(\d{1,3})%(?:[^\r\n]*?ETA:\s*([0-9.]+\s*s(?:ec(?:onds?)?)?))?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex ElectronPctRegex = new Regex(@"Downloading\s+electron[^\r\n]*?(\d{1,3})%", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool AttachConsole(int dwProcessId);
@@ -53,13 +54,25 @@ namespace AllYLaunchers
                 return RunPreviewUi();
             }
 
+            string customTarget = GetArgValue(args, new[] { "--target", "-target" });
+            bool autoStart = HasArg(args, new[] { "--auto", "-auto", "--silent", "-silent" });
+            bool noShortcut = HasArg(args, new[] { "--no-shortcut", "-no-shortcut" });
             bool noSplash = HasArg(args, new[] { "--no-splash", "-no-splash" });
-            if (File.Exists(targetExe))
+
+            if (IsCurrentWindow(targetExe) && string.IsNullOrEmpty(customTarget))
             {
                 return StartDesktopApp(targetExe, baseDir, noSplash);
             }
 
-            return RunFirstTimeSetupAndStart(baseDir, setupPs1, targetExe);
+            return RunFirstTimeSetupAndStart(baseDir, setupPs1, string.IsNullOrEmpty(customTarget) ? baseDir : customTarget, autoStart, noShortcut);
+        }
+
+        private static bool IsCurrentWindow(string targetExe)
+        {
+            if (!File.Exists(targetExe)) return false;
+            var version = FileVersionInfo.GetVersionInfo(targetExe);
+            var expected = typeof(AllYLauncher).Assembly.GetName().Version;
+            return version.FileMajorPart == expected.Major && version.FileMinorPart == expected.Minor && version.FileBuildPart == expected.Build;
         }
 
         private static bool HasArg(string[] args, string[] candidates)
@@ -75,6 +88,22 @@ namespace AllYLaunchers
                 }
             }
             return false;
+        }
+
+        private static string GetArgValue(string[] args, string[] keys)
+        {
+            if (args == null) return string.Empty;
+            for (int i = 0; i < args.Length; i++)
+            {
+                string raw = (args[i] ?? string.Empty).Trim();
+                string low = raw.ToLowerInvariant();
+                foreach (string k in keys)
+                {
+                    if (low == k && i + 1 < args.Length) return args[i + 1].Trim();
+                    if (low.StartsWith(k + "=")) return raw.Substring(k.Length + 1).Trim();
+                }
+            }
+            return string.Empty;
         }
 
         private static int RunCheck(string baseDir, string setupPs1)
@@ -147,7 +176,7 @@ namespace AllYLaunchers
 
         private static int RunPreviewUi()
         {
-            using (SetupSplashForm form = new SetupSplashForm(false))
+            using (SetupSplashForm form = new SetupSplashForm(false, AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/'), true))
             {
                 int tick = 0;
                 var demo = new System.Windows.Forms.Timer();
@@ -155,10 +184,10 @@ namespace AllYLaunchers
                 demo.Tick += delegate
                 {
                     tick++;
-                    if (tick == 1) form.SetStage("Проверяю систему…", "Node.js 24+, Python 3 и Git найдены", 12f, 16f);
-                    else if (tick == 10) form.SetStage("Устанавливаю модули моста…", "Загрузка зависимостей из npm", 26f, 34f);
-                    else if (tick == 18) form.SetStage("Загружаю движок окна…", "Electron · 56% · осталось 3.4 сек", 62f, 80f);
-                    else if (tick == 44) form.SetStage("Собираю приложение AllY…", "Формирую programma\\Dzhinni.exe", 90f, 96f);
+                    if (tick == 1) form.SetStage("Проверяю окружение…", "Node.js 24+, Python 3 и Git найдены", 14f, 20f, 2);
+                    else if (tick == 10) form.SetStage("Устанавливаю модули моста…", "Загрузка зависимостей из npm", 34f, 44f, 3);
+                    else if (tick == 18) form.SetStage("Загружаю движок окна…", "Electron · 56%", 68f, 82f, 5, 56);
+                    else if (tick == 44) form.SetStage("Собираю приложение AllY…", "Формирую программу AllY", 90f, 96f, 6);
                     else if (tick == 56) form.MarkSuccess("Готово! Запускаю AllY…", "Открываю окно приложения");
                     else if (tick == 68)
                     {
@@ -237,7 +266,7 @@ namespace AllYLaunchers
             }
         }
 
-        private static int RunFirstTimeSetupAndStart(string baseDir, string setupPs1, string targetExe)
+        private static int RunFirstTimeSetupAndStart(string baseDir, string setupPs1, string initialTargetDir, bool autoStart, bool noShortcut)
         {
             if (!File.Exists(setupPs1))
             {
@@ -251,7 +280,7 @@ namespace AllYLaunchers
             }
 
             int finalExitCode = 1;
-            using (SetupSplashForm form = new SetupSplashForm(false))
+            using (SetupSplashForm form = new SetupSplashForm(false, initialTargetDir, autoStart))
             {
                 Process activeProc = null;
                 bool cancelled = false;
@@ -260,10 +289,12 @@ namespace AllYLaunchers
                 Action startInstall = null;
                 startInstall = delegate
                 {
+                    string selectedDir = form.SelectedInstallDir;
+                    string targetExe = Path.Combine(selectedDir, "programma", "Dzhinni.exe");
                     var worker = new Thread(delegate()
                     {
                         cancelled = false;
-                        int code = ExecuteHiddenSetup(baseDir, setupPs1, targetExe, form, procLock, delegate(Process p) { activeProc = p; }, delegate { return cancelled; });
+                        int code = ExecuteHiddenSetup(baseDir, setupPs1, selectedDir, targetExe, noShortcut, form, procLock, delegate(Process p) { activeProc = p; }, delegate { return cancelled; });
                         if (cancelled)
                         {
                             finalExitCode = 1;
@@ -272,17 +303,31 @@ namespace AllYLaunchers
                         }
                         if (code == 0 && File.Exists(targetExe))
                         {
-                            finalExitCode = 0;
-                            form.MarkSuccess("Готово! Запускаю AllY…", "Открываю рабочее окно приложения");
-                            Process launched = null;
+                            form.SetStage("Открываю AllY…", "Проверяю, что окно и локальный мост запустились", 95f, 98f, 7);
+                            string receipt = Guid.NewGuid().ToString("N");
+                            string readyFile = Path.Combine(selectedDir, ".ally-data", "setup-ready-" + receipt);
                             try
                             {
-                                launched = Process.Start(new ProcessStartInfo
+                                var launchInfo = new ProcessStartInfo
                                 {
                                     FileName = targetExe,
-                                    WorkingDirectory = baseDir,
-                                    UseShellExecute = true
-                                });
+                                    WorkingDirectory = selectedDir,
+                                    UseShellExecute = false
+                                };
+                                launchInfo.EnvironmentVariables["ALLY_SETUP_RECEIPT"] = receipt;
+                                using (Process launched = Process.Start(launchInfo))
+                                {
+                                    var deadline = Stopwatch.StartNew();
+                                    while (!cancelled && launched != null && !launched.HasExited && !File.Exists(readyFile) && deadline.Elapsed.TotalSeconds < 100)
+                                        Thread.Sleep(180);
+                                    if (!File.Exists(readyFile))
+                                    {
+                                        if (launched != null && !launched.HasExited) KillProcessTree(launched);
+                                        form.MarkError("Не удалось подтвердить запуск AllY", "Проверь, не осталось ли открытым другое окно AllY. Закрой его и нажми «Повторить». Журнал запуска: .ally-data\\server.err.log.");
+                                        return;
+                                    }
+                                    try { File.Delete(readyFile); } catch (IOException) { }
+                                }
                             }
                             catch (Exception ex)
                             {
@@ -291,18 +336,8 @@ namespace AllYLaunchers
                                 return;
                             }
 
-                            for (int i = 0; i < 18; i++)
-                            {
-                                Thread.Sleep(100);
-                                try
-                                {
-                                    if (launched == null) break;
-                                    launched.Refresh();
-                                    if (launched.HasExited) break;
-                                    if (i >= 4 && launched.MainWindowHandle != IntPtr.Zero) break;
-                                }
-                                catch { break; }
-                            }
+                            finalExitCode = 0;
+                            form.MarkSuccess("AllY запущена", "В окне можно подключить нейросеть и начать работу");
                             form.BeginFadeOutAndClose();
                         }
                         else
@@ -313,6 +348,8 @@ namespace AllYLaunchers
                     worker.IsBackground = true;
                     worker.Start();
                 };
+
+                form.StartRequested += delegate { startInstall(); };
 
                 form.RetryRequested += delegate
                 {
@@ -332,7 +369,7 @@ namespace AllYLaunchers
                     form.BeginFadeOutAndClose();
                 };
 
-                form.Shown += delegate { startInstall(); };
+                if (autoStart) form.Shown += delegate { startInstall(); };
                 Application.Run(form);
             }
             return finalExitCode;
@@ -341,17 +378,20 @@ namespace AllYLaunchers
         private static int ExecuteHiddenSetup(
             string baseDir,
             string setupPs1,
+            string selectedDir,
             string targetExe,
+            bool noShortcut,
             SetupSplashForm form,
             object procLock,
             Action<Process> setActiveProc,
             Func<bool> isCancelled)
         {
             string escapedPs1 = EscapePsSingleQuoted(setupPs1);
+            string escapedTarget = EscapePsSingleQuoted(selectedDir);
             string command =
                 "$OutputEncoding=[System.Text.Encoding]::UTF8; " +
                 "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; " +
-                "& '" + escapedPs1 + "'";
+                "& '" + escapedPs1 + "' -TargetDir '" + escapedTarget + "'" + (noShortcut ? " -NoShortcut" : string.Empty);
 
             var psi = new ProcessStartInfo
             {
@@ -443,6 +483,31 @@ namespace AllYLaunchers
             string line = AnsiRegex.Replace(rawLine ?? string.Empty, string.Empty).Trim();
             if (line.Length == 0) return;
 
+            if (line.StartsWith("@@STEP "))
+            {
+                string[] parts = line.Substring(7).Split(new[] { '|' }, 4);
+                if (parts.Length == 4)
+                {
+                    float pct;
+                    float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out pct);
+                    int step;
+                    int.TryParse(parts[0].Split('/')[0], out step);
+                    string title = "Шаг " + parts[0].Replace("/", " из ") + " · " + parts[1];
+                    form.SetStage(title, parts[2], pct, Math.Min(98f, pct + 10f), step);
+                    form.AppendLog(title + " — " + parts[2]);
+                    return;
+                }
+            }
+
+            bool isDownloadSample = line.StartsWith("@@ELECTRON ", StringComparison.Ordinal);
+            if (isDownloadSample)
+            {
+                int percent;
+                if (int.TryParse(line.Substring(11), out percent) && percent > 0 && percent <= 100)
+                    ShowDownloadProgress(form, percent);
+                return;
+            }
+
             bool isProgressBar = line.IndexOf("Downloading electron", StringComparison.OrdinalIgnoreCase) >= 0;
             if (!isProgressBar)
             {
@@ -458,56 +523,33 @@ namespace AllYLaunchers
                 }
             }
 
-            if (line.Contains("[1/5]"))
-            {
-                form.SetStage("Проверяю систему…", "Ищу Node.js 24+, Python 3 и Git", 10f, 16f);
-                return;
-            }
-            if (line.Contains("[2/5]"))
-            {
-                form.SetStage("Устанавливаю модули моста…", "Подтягиваю локальные пакеты Node.js", 20f, 32f);
-                return;
-            }
-            if (line.Contains("[3/5]"))
-            {
-                form.SetStage("Устанавливаю модули окна…", "Готовлю зависимости оболочки", 34f, 44f);
-                return;
-            }
-            if (line.Contains("[4/5]"))
-            {
-                form.SetStage("Загружаю движок окна…", "Подготовка Electron для Windows", 46f, 80f);
-                return;
-            }
-            if (line.Contains("[5/5]") || line.IndexOf("собрано:", StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                form.SetStage("Собираю приложение AllY…", "Создаю programma\\Dzhinni.exe и ярлык", 86f, 96f);
-                return;
-            }
-
             Match m = ElectronPctRegex.Match(line);
             if (m.Success)
             {
                 int pct;
                 if (int.TryParse(m.Groups[1].Value, out pct))
                 {
-                    pct = Math.Max(0, Math.Min(100, pct));
-                    string eta = m.Groups[2].Success ? m.Groups[2].Value.Trim() : string.Empty;
-                    string detail = eta.Length > 0
-                        ? string.Format("Electron · {0}% · осталось ~{1}", pct, eta)
-                        : string.Format("Electron · {0}%", pct);
-                    form.SetStage("Загружаю движок окна…", detail, 46f + pct * 0.36f, 82f);
+                    ShowDownloadProgress(form, Math.Max(0, Math.Min(100, pct)));
                 }
             }
+        }
+
+        private static void ShowDownloadProgress(SetupSplashForm form, int percent)
+        {
+            string detail = percent < 100 ? string.Format("Electron · {0}%", percent) : "Проверяю и распаковываю Electron";
+            form.SetStage("Шаг 5 из 6 · Загрузка движка окна", detail, 64f + percent * 0.22f, 87f, downloadPercent: percent);
         }
 
         private static bool IsErrorLike(string line)
         {
             if (line.StartsWith("npm warn", StringComparison.OrdinalIgnoreCase)) return false;
             return line.IndexOf("Не найден", StringComparison.OrdinalIgnoreCase) >= 0
+                || line.IndexOf("Нет прав", StringComparison.OrdinalIgnoreCase) >= 0
+                || line.IndexOf("Не удалось", StringComparison.OrdinalIgnoreCase) >= 0
                 || line.IndexOf("Не установились", StringComparison.OrdinalIgnoreCase) >= 0
                 || line.IndexOf("Не загрузился", StringComparison.OrdinalIgnoreCase) >= 0
                 || line.IndexOf("Не собралась", StringComparison.OrdinalIgnoreCase) >= 0
-                || line.IndexOf("Не поддержива", StringComparison.OrdinalIgnoreCase) >= 0
+                || line.IndexOf("Требуется Node.js", StringComparison.OrdinalIgnoreCase) >= 0
                 || line.IndexOf("npm ERR!", StringComparison.OrdinalIgnoreCase) >= 0
                 || line.IndexOf("Error:", StringComparison.OrdinalIgnoreCase) >= 0;
         }

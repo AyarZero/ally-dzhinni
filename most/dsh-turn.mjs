@@ -46,7 +46,7 @@ export function dshCredentials(env = process.env) {
 
 // Окно Harness запускает CLI своим же Node; переменные профиля окна мосту не нужны и мешают.
 export function dshEnv(env = process.env) {
-  const out = { ...env, ELECTRON_RUN_AS_NODE: '1', PYTHONUTF8: '1' }
+  const out = { ...env, ELECTRON_RUN_AS_NODE: '1', DZHINNI_TURN: '1', ALLY_BRIDGE_HOOKS: '1', PYTHONUTF8: '1' }
   for (const key of ['DSH_PROFILE', 'DSH_PROFILE_DIR', 'DSH_INSTALL_DIR', 'DSH_NODE_EXECUTABLE', 'DSH_PROFILE_NAME']) delete out[key]
   // Касперский подменяет HTTPS DeepSeek своим сертификатом; Node его не доверяет → «transport failed».
   // Тот же обход, что ChatGPT сделал для окна Harness (сертификаты): доверяем корню Касперского.
@@ -94,8 +94,34 @@ function addUsage(sum, next) {
   return out
 }
 
+function usageMeter() {
+  let totals = {}, lastRequest = null, steps = 0, complete = true
+  const missed = () => { complete = false; lastRequest = null }
+  return {
+    missedLine: missed,
+    step(value) {
+      try {
+        const counts = [value.inputTokens, value.cacheReadTokens, value.outputTokens]
+        if (!counts.every(count => Number.isSafeInteger(count) && count >= 0)
+          || !Number.isSafeInteger(counts[0] + counts[1])) throw new TypeError('invalid token counts')
+        const request = dshUsage(value)
+        totals = addUsage(totals, request)
+        lastRequest = request
+        steps++
+      } catch (error) {
+        missed()
+        console.warn('[dsh-turn] Usage measurement skipped:', error.name)
+      }
+    },
+    summary() {
+      return { ...(complete && steps ? { ...totals, steps } : {}), last_request: lastRequest,
+        context_tokens: lastRequest ? lastRequest.input_tokens + lastRequest.cache_read_input_tokens : null }
+    },
+  }
+}
+
 export async function dshTurn(args) {
-  if (args.images?.length) throw new Error('DeepSeek Flash и Pro: просмотр изображений не подключён. Нужен исполнитель с поддержкой картинок.')
+  // Images are not sent as attachments: DSH opens each path with the read tool (withAttachments below).
   const overlay = modelOverlay(args.model, args.env)
   try { return await dshTurnWithFallback({ ...args, patch: overlay.file, configuredModel: overlay.model }) }
   finally { overlay.dispose() }
@@ -127,7 +153,8 @@ function dshTurnOnce({ prompt, cwd, thread = null, images = [], readOnly = false
       child = spawn(install.exe, [install.bin, ...dshArgs({ prompt: text, thread, readOnly, patch })], {
         cwd, env: dshEnv(env), windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
     } catch (error) { reject(error); return }
-    let sessionId = thread || null, finalText = '', texts = [], stderr = '', failure = null, usage = {}, settled = false
+    let sessionId = thread || null, finalText = '', texts = [], stderr = '', failure = null, settled = false
+    const meter = usageMeter()
     const emit = value => { try { onEvent(value) } catch {} }
     const finish = (error) => {
       if (settled) return
@@ -144,7 +171,10 @@ function dshTurnOnce({ prompt, cwd, thread = null, images = [], readOnly = false
     }
     createInterface({ input: child.stdout }).on('line', raw => {
       let event
-      try { event = JSON.parse(String(raw).replace(/^\uFEFF/, '')) } catch { return }
+      try { event = JSON.parse(String(raw).replace(/^\uFEFF/, '')) } catch {
+        if (/^\s*\{/.test(String(raw).replace(/^\uFEFF/, ''))) meter.missedLine()
+        return
+      }
       if (!event || typeof event !== 'object') return
       if (event.type === 'session' && event.sessionId) {
         if (sessionId !== event.sessionId) emit({ type: 'thread.started', thread_id: event.sessionId })
@@ -152,8 +182,15 @@ function dshTurnOnce({ prompt, cwd, thread = null, images = [], readOnly = false
         return
       }
       if (event.type === 'status') {
-        if (event.phase === 'turn_start') emit({ type: 'local.input_ready' })
-        if (event.phase === 'step_end' && event.usage) usage = addUsage(usage, dshUsage(event.usage))
+        if (event.phase === 'turn_start') {
+          emit({ type: 'local.input_ready' })
+          emit({ type: 'dsh.turn_started', actualModel: configuredModel })
+        }
+        if (event.phase === 'step_end' && event.usage != null) {
+          meter.step(event.usage)
+          const progress = meter.summary()
+          if (progress.steps > 0) emit({ type: 'dsh.usage_progress', actualModel: configuredModel, usage: progress })
+        }
         return
       }
       if (event.type === 'thinking') return
@@ -178,6 +215,10 @@ function dshTurnOnce({ prompt, cwd, thread = null, images = [], readOnly = false
           failure = Object.assign(new Error(reason.error?.message || 'Ход DeepSeek оборвался: ' + reason.kind),
             { dsh: { failure: dshFailure({ code: reason.error?.code, status: reason.error?.status }),
               code: reason.error?.code ?? null, missingSession: MISSING_SESSION.test(String(reason.error?.message || '')) } })
+        }
+        let usage = {}
+        try { usage = meter.summary() } catch (error) {
+          console.warn('[dsh-turn] Usage summary skipped:', error.name)
         }
         emit({ type: 'local.usage', actualModel: configuredModel, modelSource: 'dsh-config-overlay', usage })
         emit({ type: 'turn.completed', usage })

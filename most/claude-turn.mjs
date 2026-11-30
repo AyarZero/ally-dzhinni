@@ -38,7 +38,7 @@ export function claudeArgs({ thread = null, readOnly = false, model = null, reas
 // Hooks of the user's own Claude still run (guards, memory). The chronicle hook stays
 // silent: the bridge records this turn itself, otherwise every turn is written twice.
 export function claudeEnv(env = process.env) {
-  return { ...subscriptionEnv(env), DZHINNI_TURN: '1', PYTHONUTF8: '1' }
+  return { ...subscriptionEnv(env), DZHINNI_TURN: '1', ALLY_BRIDGE_HOOKS: '1', PYTHONUTF8: '1' }
 }
 
 // Structured signals only: model text never decides a quota claim.
@@ -85,7 +85,7 @@ export async function claudeTurn(args) {
 
 // One turn's view of the stream: the same parser serves a one-shot process and a living one.
 // command: name of a «/» command sent as is (komandy-claude.mjs) — its turn may end without the model's text.
-function turnReader({ prompt, thread, model, foreign, startedAt, cwd, readOnly, onEvent, stop, command = null }) {
+function turnReader({ prompt, thread, model, foreign, startedAt, cwd, homeRepo = null, readOnly, onEvent, stop, command = null }) {
   // sent/echoed: user messages written into a living process during this turn and the ones it has taken.
   const state = { session: '', messages: [], lastResult: null, rateLimit: null, completed: false, finalText: '', sent: 1, echoed: 0,
     compacted: null, compactError: null, commandOutput: '' }
@@ -94,7 +94,7 @@ function turnReader({ prompt, thread, model, foreign, startedAt, cwd, readOnly, 
   const journal = (ok, extra) => {
     if (!foreign) return
     const usage = state.lastResult?.usage || {}
-    void logTokenatorTurn(cwd, { model: tokenatorModel(model), ok, readOnly,
+    void logTokenatorTurn(homeRepo || cwd, { model: tokenatorModel(model), ok, readOnly,
       seconds: Math.round((Date.now() - startedAt) / 100) / 10, apiSeconds: state.lastResult?.duration_api_ms ? state.lastResult.duration_api_ms / 1000 : null,
       turns: state.lastResult?.num_turns ?? null, input: usage.input_tokens ?? null, output: usage.output_tokens ?? null,
       prompt: prompt.slice(0, 160), ...extra }).catch(() => {})
@@ -173,11 +173,12 @@ function turnReader({ prompt, thread, model, foreign, startedAt, cwd, readOnly, 
   return { state, line, fail, answer, proceed }
 }
 
-function launchSettings({ model, env, cwd }) {
+function launchSettings({ model, env, cwd, homeRepo = null }) {
   const foreign = isTokenator(model)
   const [command, prefix] = claudeCommand(env)
-  const cfg = foreign ? readAggregatorConfig({ repo: cwd, env }) : {}
-  const childEnv = foreign ? tokenatorEnv(claudeEnv(env), model, tokenatorKey({ env, repo: cwd }), cfg.baseUrl) : claudeEnv(env)
+  const configRepo = homeRepo || cwd
+  const cfg = foreign ? readAggregatorConfig({ repo: configRepo, env }) : {}
+  const childEnv = foreign ? tokenatorEnv(claudeEnv(env), model, tokenatorKey({ env, repo: configRepo }), cfg.baseUrl) : claudeEnv(env)
   return { foreign, command, prefix, childEnv }
 }
 
@@ -214,20 +215,20 @@ export function turnClock(stop, { timeout = null, maxMs = null, env = process.en
   return { kick, clear() { clearTimeout(quiet); clearTimeout(far) } }
 }
 
-function oneShotTurn({ prompt, cwd, thread, images = [], readOnly = false, model = null, reasoning = null,
+function oneShotTurn({ prompt, cwd, homeRepo = null, thread, images = [], readOnly = false, model = null, reasoning = null,
   onEvent = () => {}, onChild = () => {}, timeout = null, maxMs, env = process.env, command = null }) {
   const invalid = checkInput(prompt, images)
   if (invalid) return Promise.reject(invalid)
   return new Promise((resolve, reject) => {
     let launch, child
-    try { launch = launchSettings({ model, env, cwd }) } catch (error) { reject(error); return }
+    try { launch = launchSettings({ model, env, cwd, homeRepo }) } catch (error) { reject(error); return }
     try {
       child = spawn(launch.command, [...launch.prefix, ...claudeArgs({ thread, readOnly, model, reasoning, live: !!command })],
         { cwd, env: launch.childEnv, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'] })
     } catch (error) { reject(error); return }
     let failure = '', stderr = '', settled = false
     const stop = message => { failure ||= message; child.kill() }
-    const reader = turnReader({ prompt, thread, model, foreign: launch.foreign, startedAt: Date.now(), cwd, readOnly, onEvent, stop, command })
+    const reader = turnReader({ prompt, thread, model, foreign: launch.foreign, startedAt: Date.now(), cwd, homeRepo, readOnly, onEvent, stop, command })
     const clock = turnClock(stop, { timeout, maxMs, env })
     const finish = (error, text) => {
       if (settled) return
@@ -262,8 +263,8 @@ export function afterExit(child, done) {
 
 // The turn is over at its result event; the process stays for the next message of the same session.
 // Any failure, timeout or stop retires the process: its state is no longer known.
-function liveSpec({ cwd, thread, readOnly = false, model = null, reasoning = null, env = process.env }) {
-  const launch = launchSettings({ model, env, cwd })
+function liveSpec({ cwd, homeRepo = null, thread, readOnly = false, model = null, reasoning = null, env = process.env }) {
+  const launch = launchSettings({ model, env, cwd, homeRepo })
   const fresh = [...launch.prefix, ...claudeArgs({ readOnly, model, reasoning, live: true })]
   const key = JSON.stringify([launch.command, claudeArgs({ readOnly, model, reasoning, live: true }), cwd, launch.foreign ? model : 'subscription'])
   return { launch, key, thread, command: launch.command,
@@ -311,7 +312,7 @@ function liveTurn(options) {
   const wait = (options.pool || claudeLive).settled?.(options.thread)
   return wait ? wait.then(() => liveTurnNow(options)) : liveTurnNow(options)
 }
-function liveTurnNow({ prompt, cwd, thread, images = [], readOnly = false, model = null, reasoning = null,
+function liveTurnNow({ prompt, cwd, homeRepo = null, thread, images = [], readOnly = false, model = null, reasoning = null,
   onEvent = () => {}, onChild = () => {}, timeout = null, maxMs, env = process.env, pool = claudeLive, command = null }) {
   const latency = turnLatency(onEvent)
   const invalid = checkInput(prompt, images)
@@ -319,7 +320,7 @@ function liveTurnNow({ prompt, cwd, thread, images = [], readOnly = false, model
   return new Promise((resolve, reject) => {
     let launch, taken
     try {
-      const spec = liveSpec({ cwd, thread, readOnly, model, reasoning, env })
+      const spec = liveSpec({ cwd, homeRepo, thread, readOnly, model, reasoning, env })
       launch = spec.launch
       taken = pool.acquire(spec)
     } catch (error) { reject(error); return }
@@ -327,7 +328,7 @@ function liveTurnNow({ prompt, cwd, thread, images = [], readOnly = false, model
     latency('process_acquired', { reused: taken.reused })
     let failure = '', settled = false
     const stop = message => { failure ||= message; pool.drop(entry) }
-    const reader = turnReader({ prompt, thread, model, foreign: launch.foreign, startedAt: Date.now(), cwd, readOnly,
+    const reader = turnReader({ prompt, thread, model, foreign: launch.foreign, startedAt: Date.now(), cwd, homeRepo, readOnly,
       onEvent: event => {
         if (event.type === 'claude.progress' && event.event?.type === 'stream_event' && !event.event.parent_tool_use_id) {
           latency('first_stream')

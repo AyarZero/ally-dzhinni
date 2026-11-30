@@ -7,7 +7,7 @@ const itemTypes = { agentMessage: 'agent_message', commandExecution: 'command_ex
 export function codexTurn({ prompt, cwd, thread, images = [], readOnly = false, model, reasoning = null, env,
   onEvent = () => {}, onChild = () => {}, timeout = null, rpcFactory = codexLive }) {
   return new Promise((resolve, reject) => {
-    let rpc, threadId = thread, turnId = null, terminal = false, failure = null, usage = {}, usageBase = null
+    let rpc, threadId = thread, turnId = null, terminal = false, failure = null, usage = {}, usageBase = null, context = null, compacted = false
     const replies = new Map()
     // No clock by default; only an explicit one.
     const timer = timeout > 0 ? setTimeout(() => finish(new Error('Codex не ответил вовремя')), timeout) : null
@@ -39,6 +39,7 @@ export function codexTurn({ prompt, cwd, thread, images = [], readOnly = false, 
         onEvent({ type: 'local.input_ready' })
       }
       if (params.turnId && turnId && params.turnId !== turnId) return
+      if (method === 'thread/compacted' || (method === 'item/completed' && params.item?.type === 'contextCompaction')) compacted = true
       if (['item/started', 'item/completed'].includes(method)) {
         const raw = params.item, type = itemTypes[raw?.type]
         if (type) {
@@ -52,6 +53,8 @@ export function codexTurn({ prompt, cwd, thread, images = [], readOnly = false, 
         // `last` is one model call; a turn makes many. The turn's usage =
         // thread total now − thread total before the turn's first call; a repeated update does not count twice.
         const last = params.tokenUsage?.last || {}, total = params.tokenUsage?.total
+        const window = Number(params.tokenUsage?.modelContextWindow)
+        if (window > 0 && last.inputTokens > 0) context = { used: last.inputTokens + (Number(last.outputTokens) || 0), window }
         const keys = [['input_tokens', 'inputTokens'], ['cached_input_tokens', 'cachedInputTokens'], ['output_tokens', 'outputTokens']]
         if (!total) usage = Object.fromEntries(keys.map(([to, from]) => [to, last[from]]))
         else {
@@ -62,7 +65,7 @@ export function codexTurn({ prompt, cwd, thread, images = [], readOnly = false, 
       if (method === 'turn/completed' && (!turnId || params.turn.id === turnId)) {
         const turn = params.turn
         if (turn.status === 'completed') {
-          onEvent({ type: 'turn.completed', usage })
+          onEvent({ type: 'turn.completed', usage, ...(context ? { context } : {}), ...(compacted ? { compacted: true } : {}) })
           finish()
         } else finish(new Error(turn.error?.message || 'Ход Codex остановлен: ' + turn.status))
       }

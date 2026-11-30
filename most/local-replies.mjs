@@ -3,7 +3,8 @@
 // Language guard: a message without a single Russian letter is held
 // if intermediate and marked if it is the answer, so the rule does not depend on attention.
 import { splitOcenka } from './ocenki.mjs'
-import { bezMd, apkKartochkami } from './skachat.mjs'
+import { stripChatDirectives } from './chat-citations.mjs'
+import { bezMd, apkKartochkami, bezFileSsylok } from './skachat.mjs'
 const RUSSIAN = /[А-Яа-яЁё]/
 export const NO_RUSSIAN_MARK = '⚠ Сторож моста: в этой реплике нет ни одной русской буквы — исполнитель нарушил правило «писать владельцу по-русски».'
 export const hasRussian = text => RUSSIAN.test(text)
@@ -34,22 +35,76 @@ export function limitPoRusski(text) {
   return which + until + ' Твои сообщения ждут на компьютере, ничего не потеряно. Пиши дальше: после сброса я прочитаю всё накопленное и продолжу работу.'
 }
 export function localReplies({ say, onHold = () => {}, onOcenka = () => {}, fileExists = () => false, releaseOrigin = '' }) {
-  const seen = new Set(), messages = []
-  let addressedShown = false
+  const seen = new Set(), messages = [], subturnFinals = []
+  let addressedShown = false, subturnStart = 0
   let delivery = Promise.resolve()
+  let deliveryError = null
+  async function flush() {
+    await delivery
+    if (deliveryError) throw deliveryError
+  }
+  const norm = s => String(s || '').replace(/\r\n/g, '\n')
+  const matchOrdered = (normText, items) => {
+    const clean = items.map(s => norm(s).trim()).filter(Boolean)
+    if (!clean.length || !normText) return null
+    let pos = 0
+    for (let i = 0; i < clean.length; i++) {
+      const item = clean[i]
+      if (i > 0) {
+        while (pos < normText.length && /\s/.test(normText[pos])) pos++
+      }
+      if (!normText.startsWith(item, pos)) return null
+      pos += item.length
+    }
+    let end = pos
+    while (end < normText.length && /\s/.test(normText[end])) end++
+    if (end === normText.length) return { consolidated: true, remainder: '' }
+    if (!normText.slice(pos, end).includes('\n')) return null
+    return { consolidated: false, remainder: normText.slice(end).trim() }
+  }
+  const matchMessages = (text, list) => {
+    const normText = norm(text).trim()
+    if (!normText || !list.length) return null
+    const shown = list.filter(m => !m.held)
+    const variants = []
+    for (const group of [list, shown]) {
+      if (!group.length) continue
+      variants.push(group.map(m => m.text))
+      const raws = group.map(m => norm(m.raw).trim())
+      if (raws.some((r, i) => r !== norm(group[i].text).trim())) variants.push(raws)
+    }
+    for (const items of variants) {
+      const hit = matchOrdered(normText, items)
+      if (hit) return hit
+    }
+    for (const items of variants) {
+      const clean = items.map(s => norm(s).trim()).filter(Boolean)
+      for (let start = 1; start < clean.length; start++) {
+        if (normText.startsWith(clean[start])) {
+          const hit = matchOrdered(normText, clean.slice(start))
+          if (hit?.consolidated) return hit
+        }
+      }
+    }
+    return null
+  }
+  const consolidatedOf = (text, list) => matchMessages(text, list)?.consolidated === true
+  const stripJoinedPrefix = (text, list) => {
+    const hit = matchMessages(text, list)
+    return hit && hit.remainder ? hit.remainder : text
+  }
   function send(message) {
     message.held = false
-    const text = apkKartochkami(bezMd(message.text, fileExists), fileExists, releaseOrigin)
+    const text = bezFileSsylok(apkKartochkami(bezMd(message.text, fileExists), fileExists, releaseOrigin))
     const shown = hasRussian(text) ? text : NO_RUSSIAN_MARK + '\n\n' + text
-    delivery = delivery.then(() => say(shown))
-    // Event callbacks cannot await I/O. finish/flush propagate failures to the runner.
-    void delivery.catch(() => {})
+    // Keep saving new replies even when an earlier reply is awaiting recovery.
+    delivery = delivery.then(() => say(shown)).catch(error => { deliveryError ??= error })
     return shown
   }
   const cut = value => {
     const { text, ocenki } = splitOcenka(value)
     for (const ocenka of ocenki) { try { onOcenka(ocenka) } catch {} }
-    return text
+    return stripChatDirectives(text)
   }
   function publish(value, key, phase) {
     value = cut(value)
@@ -70,19 +125,48 @@ export function localReplies({ say, onHold = () => {}, onOcenka = () => {}, file
     }
     return send(message)
   }
+  function flushSubturn(value) {
+    const cleaned = cut(value)
+    const normalized = typeof cleaned === 'string' ? (limitPoRusski(cleaned) ?? cleaned) : ''
+    const text = typeof normalized === 'string' ? normalized.trim() : ''
+    const subMessages = messages.slice(subturnStart)
+    let delivered = ''
+    if (text) {
+      const existing = messages.findLast(message => message.text === text)
+      const consolidated = !existing && (consolidatedOf(text, subMessages) || consolidatedOf(text, messages))
+      if (existing) {
+        if (existing.held) delivered = send(existing)
+      } else if (!consolidated) {
+        const afterSub = stripJoinedPrefix(text, subMessages)
+        const remainder = afterSub !== text ? afterSub : stripJoinedPrefix(text, messages)
+        delivered = publish(remainder, null, 'final')
+      }
+      if (!delivered && messages.at(-1)?.held) delivered = send(messages.at(-1))
+    } else if (messages.at(-1)?.held) {
+      delivered = send(messages.at(-1))
+    }
+    if (!delivered) {
+      const lastAddressed = messages.findLast(message => message.addressedHeld && message.held)
+      if (lastAddressed) delivered = send(lastAddressed)
+    }
+    if (text) subturnFinals.push(text)
+    addressedShown = false
+    for (const message of messages) if (message.addressedHeld) message.addressedHeld = false
+    subturnStart = messages.length
+    return delivered
+  }
   function finish(value) {
     // The final result repeats the streamed text: its block is the same rating, so it is not counted twice.
-    value = splitOcenka(value).text
+    value = stripChatDirectives(splitOcenka(value).text)
     if (typeof value === 'string') value = limitPoRusski(value) ?? value
     const text = typeof value === 'string' ? value.trim() : ''
-    const all = messages.map(message => message.text).join('\n\n')
-    const final = messages.filter(message => message.phase !== 'commentary').map(message => message.text).join('\n\n')
-    const rawAll = messages.map(message => message.raw).join('\n\n').trim()
-    const rawFinal = messages.filter(message => message.phase !== 'commentary').map(message => message.raw).join('\n\n').trim()
-    // CLI results may echo the final message or concatenate every message (no phase field).
+    const finalList = messages.filter(message => message.phase !== 'commentary')
+    const joinedSubturns = subturnFinals.join('\n\n')
+    const alreadySubturns = subturnFinals.length > 0 && text && (text === joinedSubturns || subturnFinals.includes(text))
+    // CLI results may echo the final message or concatenate every message (no phase field, \n or \n\n).
     // Neither should create a second bubble containing the whole conversation with ourselves.
-    if (text && !messages.some(message => message.text === text) && ![all, final, rawAll, rawFinal].includes(text)) {
-      const remainder = all && text.startsWith(all + '\n\n') ? text.slice(all.length + 2) : text
+    if (text && !alreadySubturns && !messages.some(message => message.text === text) && !consolidatedOf(text, messages) && !consolidatedOf(text, finalList)) {
+      const remainder = stripJoinedPrefix(text, messages)
       publish(remainder)
     } else if (messages.at(-1)?.held) {
       // The turn ended on a held message: that is the answer. Deliver it, marked, not lose it.
@@ -93,9 +177,11 @@ export function localReplies({ say, onHold = () => {}, onOcenka = () => {}, file
     // их не выпускаем — иначе вернутся «три ответа» ; английские реплики держит сторож языка — тоже не выпускаем.
     const lastAddressed = messages.findLast(message => message.addressedHeld)
     if (lastAddressed?.held && !(text && text.includes(lastAddressed.text))) send(lastAddressed)
-    return delivery
+    return flush()
   }
   function event(value, executor) {
+    if (value.type === 'local.subturn_done') return flushSubturn(value.text || '')
+    if (value.type === 'antigravity.steered') { addressedShown = false; return '' }
     if (executor === 'codex' && value.type === 'item.completed' && value.item?.type === 'agent_message') {
       return publish(value.item.text, value.item.id, value.item.phase)
     }
@@ -104,6 +190,9 @@ export function localReplies({ say, onHold = () => {}, onOcenka = () => {}, file
       return publish(value.item.text, value.item.id, value.item.phase)
     }
     const stream = executor === 'claude'
+    if (stream && value.type === executor + '.progress' && value.event?.type === 'result') {
+      return flushSubturn(value.event.result || '')
+    }
     if (stream && value.type === executor + '.progress' && value.event?.type === 'assistant') {
       const raw = value.event, content = raw.message?.content
       // A helper's own messages are its report to the lead, not words to пользователь.
@@ -115,10 +204,10 @@ export function localReplies({ say, onHold = () => {}, onOcenka = () => {}, file
     // Claude also emits a normalized final item on process close. Its result can be an echo.
     if (stream && value.type === 'item.completed' && value.item?.type === 'agent_message') {
       const before = messages.length
-      void finish(value.item.text)
+      void finish(value.item.text).catch(() => {})
       return messages.length > before ? messages.at(-1).text : ''
     }
     return ''
   }
-  return { event, finish, flush: () => delivery }
+  return { event, finish, flush }
 }

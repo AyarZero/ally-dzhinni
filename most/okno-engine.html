@@ -6,7 +6,7 @@
 <title>AllY</title>
 <link rel="icon" type="image/png" href="/znachok.png">
 <meta name="theme-color" content="#020c14">
-<script>(()=>{let theme='graphite';try{const saved=localStorage.getItem('dzhinni-desktop-theme');if(['teal','graphite','midnight','noir','light'].includes(saved))theme=saved}catch{}document.documentElement.dataset.theme=theme})()</script>
+<script>(()=>{let theme='graphite';try{const saved=localStorage.getItem('dzhinni-desktop-theme');if(['teal','graphite','midnight','noir','light','lis'].includes(saved))theme=saved}catch{}document.documentElement.dataset.theme=theme})()</script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
 :root{--bg:#01060c;--ink:#d9f3f7;--dim:#7fa3ad;--faint:#2a4650;--accent:#00e5ff;--line:rgba(var(--accent-rgb),.18);--green:#5affc8;--amber:#ffb547;--core:min(42vh,380px,80vw);color-scheme:dark}
@@ -29,7 +29,7 @@ main{position:relative;z-index:1;display:flex;gap:24px;padding:22px 24px 16px;he
 /* ряд: несколько блоков рядом внутри одной колонки */
 .lrow{position:relative;display:flex;gap:14px;flex:1 1 0;min-height:64px}.lrow>.w,.lrow>.wph{min-width:120px}
 .w>.panel,.w>.stack{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--faint) transparent}
-.log{scrollbar-width:thin;scrollbar-color:var(--faint) transparent}
+.log{scrollbar-width:thin;scrollbar-color:var(--faint) transparent;overflow-anchor:auto}
 .stack{display:flex;flex-direction:column;gap:14px}
 .w[data-w=core]{min-height:140px}
 .center{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center}
@@ -44,6 +44,9 @@ main{position:relative;z-index:1;display:flex;gap:24px;padding:22px 24px 16px;he
 .vniz b{position:absolute;top:-6px;right:-8px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center}
 .chatw .log{flex:1;min-width:0;display:block;padding:8px 12px 24px}
 .chatw .log::after{content:'';display:block;clear:both}
+.chat-column,.chat-history{display:flex;flex:1 1 0;flex-direction:column;min-width:0;min-height:0}
+.chat-history{position:relative}
+.chat-history .vniz{left:50%}
 .chat-presence{width:var(--chat-left,264px);flex:0 0 var(--chat-left,264px);display:flex;flex-direction:column;align-items:center;gap:clamp(8px,calc(var(--chat-left,264px) * .05),20px);min-width:0;padding:8px 6px 10px 4px;border-right:0;overflow:hidden}
 .chat-presence .core-float{transform:translate3d(var(--orb-shift,0px),0,0) scale(var(--orb-scale,1));will-change:transform;transition:transform .24s cubic-bezier(.22,1,.36,1)}
 .chat-presence .chat-activity{transform:translate3d(var(--act-shift,0px),0,0);will-change:transform;transition:transform .28s cubic-bezier(.22,1,.36,1)}
@@ -65,36 +68,41 @@ body.chat-splitting,body.chat-splitting *{cursor:col-resize!important;user-selec
 @keyframes flash{30%{border-color:var(--accent);box-shadow:0 0 24px rgba(var(--accent-rgb),.35)}}
 /* режим настройки */
 .wh,.rx,.ry,.rxw{display:none}
-body.edit .w{outline:1px dashed rgba(var(--accent-rgb),.55);outline-offset:3px;cursor:grab;user-select:none}
-body.edit .w>:not(.wh):not(.ry):not(.rxw){pointer-events:none}
-body.edit .wh{display:flex;position:absolute;inset:0 0 auto 0;z-index:3;height:30px;align-items:center;justify-content:space-between;gap:8px;padding:0 6px 0 12px;background:var(--surface);border-bottom:1px solid var(--accent);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
-.wh button{all:unset;cursor:pointer;font-size:10px;letter-spacing:.14em;color:var(--dim);padding:3px 7px;border:1px solid var(--line)}
-.wh button:hover{color:#ff5a7a;border-color:#ff5a7a}
-body.edit .ry{display:block;position:absolute;z-index:4;left:0;right:0;bottom:-14px;height:14px;cursor:row-resize}
-body.edit .rx{display:block;position:absolute;z-index:4;top:0;bottom:0;right:-24px;width:24px;cursor:col-resize}
+body.edit .w{outline:1px solid color-mix(in srgb,var(--accent) 35%,transparent);outline-offset:2px}
+body.edit .w:is(:hover,:focus-within){outline-color:var(--accent)}
+body.edit .wh{display:flex;position:absolute;inset:2px 2px auto;z-index:3;min-height:28px;align-items:center;gap:6px;padding:0 5px 0 8px;border-radius:6px;background:var(--surface);border:1px solid var(--line);font:600 12px system-ui,sans-serif;color:var(--ink);cursor:grab;user-select:none;touch-action:none;opacity:0;pointer-events:none}
+body.edit .w:is(:hover,:focus-within,.drag)>.wh{opacity:1;pointer-events:auto}
+.wh button{all:unset;cursor:pointer;font-size:11px;font-weight:500;letter-spacing:0;color:var(--dim);padding:3px 8px;border:1px solid var(--line);border-radius:6px;transition:color .15s,border-color .15s,background .15s}
+.wh button:is(:hover,:focus-visible){border-color:var(--accent);color:var(--ink)}
+body.edit .ry{display:block;position:absolute;z-index:4;left:0;right:0;bottom:-14px;height:14px;cursor:row-resize;touch-action:none;user-select:none}
+body.edit .rx{display:block;position:absolute;z-index:4;top:0;bottom:0;right:-24px;width:24px;cursor:col-resize;touch-action:none;user-select:none}
 body.edit .ry:hover,.ry.on{background:linear-gradient(transparent 6px,var(--accent) 6px,var(--accent) 8px,transparent 8px)}
 body.edit .rx:hover,.rx.on{background:linear-gradient(90deg,transparent 11px,var(--accent) 11px,var(--accent) 13px,transparent 13px)}
 .lcol>.w:last-child .ry,.lcol>.lrow:last-child>.w>.ry,.lcol>.lrow:last-child>.lst>.w:last-child>.ry,main>.lcol:last-child>.rx{display:none!important}
-/* стопка: несколько блоков друг под другом в одной ячейке ряда — так блок под рядом встаёт во всю его ширину */
 .lst{position:relative;display:flex;flex-direction:column;gap:14px;flex:1 1 0;min-width:120px}
-body.edit .lrow>.lst:not(:last-child)>.rxw{display:block;position:absolute;z-index:4;top:0;bottom:0;right:-14px;width:14px;cursor:col-resize}
-body.edit .lrow>.w:not(:last-child)>.rxw{display:block;position:absolute;z-index:4;top:0;bottom:0;right:-14px;width:14px;cursor:col-resize}
-.guide{display:none;position:fixed;z-index:60;pointer-events:none;background:#ff3df0;box-shadow:0 0 8px #ff3df0}.guide.on{display:block}
-.gtip{display:none;position:fixed;z-index:61;pointer-events:none;font-size:11px;padding:2px 7px;border-radius:4px;background:#ff3df0;color:#120014;white-space:nowrap}
-.gmatch{outline:2px dashed #ff3df0!important;outline-offset:-3px}
+body.edit .lrow>.lst:not(:last-child)>.rxw{display:block;position:absolute;z-index:4;top:0;bottom:0;right:-14px;width:14px;cursor:col-resize;touch-action:none;user-select:none}
+body.edit .lrow>.w:not(:last-child)>.rxw{display:block;position:absolute;z-index:4;top:0;bottom:0;right:-14px;width:14px;cursor:col-resize;touch-action:none;user-select:none}
+body.resizing,body.resizing *{user-select:none!important}
+.guide{display:none;position:fixed;z-index:60;pointer-events:none;background:var(--accent);box-shadow:0 0 10px rgba(var(--accent-rgb),.45)}.guide.on{display:block}
+.gtip{display:none;position:fixed;z-index:61;pointer-events:none;font:600 11px/1.3 system-ui,sans-serif;padding:4px 8px;border-radius:6px;background:var(--accent);color:var(--on-accent);box-shadow:0 4px 12px rgba(0,0,0,.3);white-space:nowrap}
+.gmatch{outline:1.5px solid var(--accent)!important;outline-offset:-2px;box-shadow:0 0 0 3px rgba(var(--accent-rgb),.2)!important}
 body.edit .rxw:hover,.rxw.on{background:linear-gradient(90deg,transparent 6px,var(--accent) 6px,var(--accent) 8px,transparent 8px)}
-body.edit .wph.side{min-width:120px;background:rgba(var(--accent-rgb),.14)}
-body.edit .lcol.void{min-width:160px;outline:1px dashed var(--line);outline-offset:3px;background:rgba(var(--accent-rgb),.03)}
+body.edit .wph.side{min-width:120px;background:rgba(var(--accent-rgb),.12)}
+body.edit .lcol.void{min-width:160px;border-radius:10px;outline:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));outline-offset:2px;background:rgba(var(--accent-rgb),.03)}
 body.edit .lcol.void::after{content:'Пустая колонка: перетащи сюда блок';margin:auto;padding:0 14px;text-align:center;font-size:12px;color:var(--dim)}
-body:not(.edit) .w[data-w=panels]:has(#panels:empty){display:none}
-.w.drag{position:fixed;z-index:50;pointer-events:none;opacity:.88;box-shadow:0 20px 60px rgba(0,0,0,.7)}
-.wph{flex:1 1 0;min-height:64px;border:1px dashed var(--accent);background:rgba(var(--accent-rgb),.07)}
-#edbar{position:relative;z-index:4;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 24px 0;padding:8px 10px 8px 14px;border:1px solid var(--accent);background:var(--surface);font-size:12px}
-#edbar .sub{flex:1;min-width:200px}
-body.edit main{height:calc(100vh - var(--hh,61px) - var(--fh,90px) - var(--eh,0px) - 12px)}
-#edbar>b{font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);font-size:11px}
-#tray{display:flex;gap:6px;flex-wrap:wrap}
-#edbar .hb.go{color:var(--green);border-color:var(--green)}
+.w[data-w=panels]:has(#panels:empty){display:none}
+.w.drag{position:fixed;z-index:50;pointer-events:none;opacity:.9;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.wph{flex:1 1 0;min-height:64px;border-radius:10px;border:1px solid color-mix(in srgb,var(--accent) 48%,transparent);background:rgba(var(--accent-rgb),.08)}
+#bLayoutTools{flex:none;width:32px;height:32px;padding:0;border-radius:7px;font:18px/1 system-ui,sans-serif;color:var(--dim)}
+#bLayoutTools:is(:hover,[aria-expanded=true]){color:var(--ink);border-color:var(--accent)}
+#bEdit[aria-pressed=true]{position:relative;color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--surface))}
+#bEdit[aria-pressed=true]::after{content:'\2713';position:absolute;right:0;bottom:0;background:var(--accent);color:var(--on-accent);font:700 10px/13px system-ui,sans-serif;width:13px;height:13px;border-radius:4px}
+#edbar{position:fixed;inset:auto;margin:0;width:min(320px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;padding:14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);box-shadow:0 8px 28px #0005;font:13px/1.4 system-ui,sans-serif}
+#edbar p{margin:6px 0 12px;color:var(--dim)}
+#edbar .ed-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#edbar .ed-title,#edbar .ed-footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#tray{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}#tray:empty{display:none}#tray .trg{flex-basis:100%;margin:0;font:600 11px system-ui,sans-serif;letter-spacing:0;text-transform:none}
+#edbar .hb{padding:6px 8px;border-radius:6px;font:12px system-ui,sans-serif;letter-spacing:0;text-transform:none;text-align:left}#edbar .hb.go{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .panel{position:relative;padding:14px 16px;background:var(--surface);border:1px solid color-mix(in srgb,var(--pc,var(--accent)) 22%,transparent);animation:wipe .6s cubic-bezier(.6,0,.2,1) both}
 .panel::before{content:'';position:absolute;inset:-1px;pointer-events:none;background:linear-gradient(var(--pc,var(--accent)),var(--pc,var(--accent))) top left/12px 1px no-repeat,linear-gradient(var(--pc,var(--accent)),var(--pc,var(--accent))) top left/1px 12px no-repeat,linear-gradient(var(--pc,var(--accent)),var(--pc,var(--accent))) bottom right/12px 1px no-repeat,linear-gradient(var(--pc,var(--accent)),var(--pc,var(--accent))) bottom right/1px 12px no-repeat}
 @keyframes wipe{from{clip-path:inset(0 100% 0 0);opacity:0}to{clip-path:inset(0 0 0 0);opacity:1}}
@@ -127,14 +135,20 @@ footer.big textarea{height:min(55vh,560px);max-height:none}
 .fb:hover{color:var(--ink);border-color:var(--accent)}
 .fb.send{border-color:var(--accent);color:var(--accent)}
 /* Выбор нейросети в поле ввода — как кнопка «Авто ▾» в Android. */
-.fb.engine{text-transform:none;letter-spacing:.03em;font-size:12px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);padding:0 9px}
+.fb.engine{text-transform:none;letter-spacing:.03em;font-size:12px;max-width:min(46vw,420px);display:inline-flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);padding:0 9px}
+.fb.engine::before{content:'';width:15px;height:15px;flex:none;display:inline-block;background-color:var(--net-color,var(--accent));-webkit-mask:var(--net-icon) center/contain no-repeat;mask:var(--net-icon) center/contain no-repeat}
 .fb.engine[data-pinned="1"]{border-color:var(--net-color,var(--accent));color:var(--ink)}
-.fb.engine{--net-color:var(--accent);border-radius:8px;background:var(--surface);box-shadow:none;border-color:color-mix(in srgb,var(--net-color) 12%,var(--line));transition:border-color .2s}
-.fb.engine[data-network=codex],.es-row[data-net=codex]{--net-color:#77bfa8}
-.fb.engine[data-network=claude],.es-row[data-net=claude]{--net-color:#d99a7b}
-.fb.engine[data-network=deepseek],.es-row[data-net=deepseek]{--net-color:#7b9dff}
-.fb.engine[data-network=antigravity],.es-row[data-net=antigravity]{--net-color:#92a8fa}
-.fb.engine[data-network=tokenator],.es-row[data-net=tokenator]{--net-color:#c19ae5}
+.fb.engine{--net-color:var(--accent);--net-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='7.5' fill='none' stroke='black' stroke-width='2'/%3E%3Cpath d='M12 7.2l1.3 3.5L16.8 12l-3.5 1.3L12 16.8l-1.3-3.5L7.2 12l3.5-1.3z' fill='black'/%3E%3C/svg%3E");border-radius:8px;background:var(--surface);box-shadow:none;border-color:color-mix(in srgb,var(--net-color) 12%,var(--line));transition:border-color .2s}
+.fb.engine[data-network=codex],.es-row[data-net=codex],.es-ico[data-net=codex]{--net-color:#77bfa8}
+.fb.engine[data-network=codex]{--net-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9'%3E%3Ccircle cx='12' cy='7.2' r='4.2'/%3E%3Ccircle cx='16.2' cy='9.6' r='4.2'/%3E%3Ccircle cx='16.2' cy='14.4' r='4.2'/%3E%3Ccircle cx='12' cy='16.8' r='4.2'/%3E%3Ccircle cx='7.8' cy='14.4' r='4.2'/%3E%3Ccircle cx='7.8' cy='9.6' r='4.2'/%3E%3C/svg%3E")}
+.fb.engine[data-network=claude],.es-row[data-net=claude],.es-ico[data-net=claude]{--net-color:#d99a7b}
+.fb.engine[data-network=claude]{--net-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 3.5v17M3.5 12h17M6 6l12 12M18 6L6 18' stroke='black' stroke-width='2.2' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='12' r='2.2' fill='black'/%3E%3C/svg%3E")}
+.fb.engine[data-network=deepseek],.es-row[data-net=deepseek],.es-ico[data-net=deepseek]{--net-color:#7b9dff}
+.fb.engine[data-network=deepseek]{--net-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cellipse cx='10.2' cy='13' rx='6.2' ry='4.8' fill='black'/%3E%3Cpath d='M9.5 8.5Q11.5 4.2 14.4 7.4z' fill='black'/%3E%3Cpath d='M15.4 12.2l5.2-4-1.4 4.2 1.8 3.8-5.6-1.4z' fill='black'/%3E%3C/svg%3E")}
+.fb.engine[data-network=antigravity],.es-row[data-net=antigravity],.es-ico[data-net=antigravity]{--net-color:#92a8fa}
+.fb.engine[data-network=antigravity]{--net-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5.5 18.5Q12 2.5 18.5 18.5' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='12' cy='13.5' r='2.1' fill='black'/%3E%3C/svg%3E")}
+.fb.engine[data-network=tokenator],.es-row[data-net=tokenator],.es-ico[data-net=tokenator]{--net-color:#c19ae5}
+.fb.engine[data-network=tokenator]{--net-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpolygon points='12,3.5 19.4,7.75 19.4,16.25 12,20.5 4.6,16.25 4.6,7.75' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3Cpolygon points='12,8.4 15.6,12 12,15.6 8.4,12' fill='black'/%3E%3C/svg%3E")}
 .fb.engine:hover,.fb.engine:focus-visible{box-shadow:none;outline:1px solid color-mix(in srgb,var(--net-color) 40%,var(--line));outline-offset:2px}
 #tLink,#dLink,#providerName{display:none!important}
 .engine-sheet{width:min(380px,calc(100vw - 24px));max-height:min(72vh,520px);padding:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);overflow:hidden;box-shadow:0 16px 48px rgba(0,0,0,.55)}
@@ -145,16 +159,54 @@ footer.big textarea{height:min(55vh,560px);max-height:none}
 .engine-sheet .es-head button{all:unset;cursor:pointer;min-width:44px;min-height:44px;display:grid;place-items:center;color:var(--dim);font-size:20px;border-radius:8px}
 .engine-sheet .es-head button:hover{color:var(--ink);background:rgba(var(--accent-rgb),.08)}
 .engine-sheet .es-body{flex:1;min-height:0;overflow:auto}
-.es-row{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.es-row{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 14px;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.engine-sheet .es-row[data-model],.engine-sheet .es-row[data-depth]{box-sizing:border-box;min-height:36px;padding:6px 14px}
 .es-row:hover,.es-row:focus-visible{background:rgba(var(--accent-rgb),.08);outline:none}
+.es-row:disabled{opacity:.5;cursor:default}.es-row:disabled:hover{background:transparent}
+.es-row.active{background:rgba(var(--accent-rgb),.1)}
+.es-row.active .es-text b{color:var(--accent)}
+.es-ico{width:30px;height:30px;border-radius:9px;flex:none;display:grid;place-items:center;color:var(--net-color,var(--accent));background:color-mix(in srgb,var(--net-color,var(--accent)) 14%,var(--surface))}
+.es-ico svg{width:17px;height:17px;display:block}
 .es-row .es-text{flex:1;min-width:0}
 .es-row[data-net]{border-left:1px solid color-mix(in srgb,var(--net-color,var(--accent)) 20%,var(--line));background:transparent}
 .es-row .es-text b{display:block;font-size:14px;font-weight:600}
 .es-row .es-text small{display:block;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .es-row .es-tick{color:var(--accent);font-size:18px;flex:none}
 .es-row .es-arrow{color:var(--faint);font-size:16px;flex:none}
+#choiceQuestions{max-height:min(40%,320px);overflow:auto;overscroll-behavior:contain;flex:none}
+.choice-question{margin:6px 12px;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:var(--surface);overflow-wrap:anywhere}
+.choice-question strong{display:block;color:var(--accent);margin-bottom:4px}
+.choice-options{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.choice-options button{min-width:0;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--bg);color:var(--ink);cursor:pointer;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.choice-options button:focus-visible{outline:2px solid var(--accent)}
+.choice-skip{display:block;margin:2px 0 0 auto;min-height:44px;padding:0 8px;background:none;border:0;color:var(--dim);cursor:pointer}
+.choice-skip:focus-visible{outline:2px solid var(--accent)}
+.choice-question [role=status]:not(:empty){margin-top:6px;color:var(--dim)}
 .es-sec{padding:12px 14px 4px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+.es-lead-accounts{margin:8px 8px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(var(--accent-rgb),.05)}
+.es-lead-accounts p{margin:4px 0 0;color:var(--dim);font-size:12px}
+[data-chrome-panel] summary{cursor:pointer;min-height:28px;align-content:center}
+[data-chrome-panel] p{margin:4px 0;overflow-wrap:anywhere}
+[data-chrome-code]{box-sizing:border-box;width:100%;margin-block:4px}
+.es-account-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px}
+.es-account-options .es-row{position:relative;align-items:flex-start;padding:8px;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.es-account-options .es-row.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--bg))}
+.es-account-options .es-row.active b{padding-right:20px}
+.es-account-options .es-tick{position:absolute;top:5px;right:8px}
+.es-account-options .es-text{overflow-wrap:anywhere}
+.es-account-options .es-text small{margin-top:4px;font-size:11px}
+.es-account-options .es-text small+small::before{
+  content:"";display:block;height:3px;margin-bottom:4px;background:var(--line);opacity:.5;
+  clip-path:polygon(0 1px,15% .75px,30% .58px,50% .5px,70% .58px,85% .75px,100% 1px,
+    100% 2px,85% 2.25px,70% 2.42px,50% 2.5px,30% 2.42px,15% 2.25px,0 2px)
+}
+@media(max-width:340px){
+  .es-lead-accounts{margin-inline:4px;padding-inline:6px}
+  .es-account-options{gap:4px}
+  .es-account-options .es-row{padding-inline:4px}
+}
 .engine-sheet .es-note{margin:0;padding:10px 14px;border-top:1px solid var(--line);color:var(--faint);font-size:11px}
+.engine-sheet .es-note[hidden]{display:none}
 .engine-sheet .es-note.err{color:#ff5a7a}
 .fb.rec{color:#ff5a7a;border-color:#ff5a7a;box-shadow:0 0 14px rgba(255,90,122,.45);animation:pulse 1.2s infinite}
 @keyframes pulse{50%{box-shadow:0 0 2px rgba(255,90,122,.2)}}
@@ -190,6 +242,8 @@ body.drag::before{outline:2px dashed var(--accent);outline-offset:-12px}
 .fb.hb{position:relative;padding:0 10px;height:32px;display:grid;place-items:center;letter-spacing:.2em}
 .hb b{position:absolute;top:-6px;right:-6px;min-width:15px;height:15px;border-radius:8px;background:var(--accent);color:var(--bg);font-size:9px;letter-spacing:0;display:grid;place-items:center;padding:0 3px}
 #hist{position:fixed;top:0;right:0;bottom:0;z-index:40;width:min(480px,100vw);display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line);transform:translateX(100%);transition:transform .35s cubic-bezier(.6,0,.2,1)}
+#hist:not(.open),#otz:not(.open){visibility:hidden;pointer-events:none}
+#hist.open,#otz.open{visibility:visible;pointer-events:auto}
 #hist.open{transform:none;box-shadow:-20px 0 60px rgba(0,0,0,.6)}
 #otz{position:fixed;top:0;right:0;bottom:0;z-index:41;width:min(480px,100vw);display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line);transform:translateX(100%);transition:transform .35s cubic-bezier(.6,0,.2,1)}
 #otz.open{transform:none;box-shadow:-20px 0 60px rgba(0,0,0,.6)}
@@ -204,6 +258,13 @@ body.drag::before{outline:2px dashed var(--accent);outline-offset:-12px}
 .m small{display:block;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--dim);margin-bottom:3px}
 .m.ty{align-self:flex-end;background:rgba(var(--accent-rgb),.08);border:1px solid rgba(var(--accent-rgb),.22)}
 .m.ya{align-self:flex-start;border-left:2px solid var(--accent);background:rgba(var(--ink-rgb),.02)}
+.m.ya.draft .draft-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.kursor{display:inline-block;width:2px;height:1em;vertical-align:-0.12em;margin-left:3px;border-radius:2px;background:var(--accent);opacity:.65;animation:kursorBreath 1.4s ease-in-out infinite}
+@keyframes kursorBreath{0%,100%{opacity:.7}50%{opacity:.22}}
+.chat-h{font-weight:600;color:var(--ink);line-height:1.35;margin:10px 0 4px}
+.chat-h:first-child{margin-top:2px}
+.chat-h1{font-size:1.18em}.chat-h2{font-size:1.11em}.chat-h3{font-size:1.04em}.chat-h4{font-size:1em}
+.chat-hr{border:none;border-top:1px solid var(--border,rgba(255,255,255,.14));margin:10px 0}
 #hod:empty{display:none}
 .task-help{font-size:12px;color:var(--dim);line-height:1.5;margin:8px 0}
 #taskNotice{font-size:12px;color:var(--dim);line-height:1.5;overflow-wrap:anywhere}
@@ -286,7 +347,11 @@ kbd{flex:none;align-self:flex-start;font-family:'JetBrains Mono',monospace;font-
 .zs.nov{border-left:3px solid var(--accent);background:rgba(var(--ink-rgb),.03)}
 .zs.nov b{color:var(--accent);font-weight:600;font-size:11px;margin-right:6px;text-transform:uppercase;letter-spacing:.05em}
 /* история работы */
-#vIst{position:relative;z-index:1;padding:8px 24px 160px;max-width:1100px;margin:0 auto}
+#vIst,#vSpend{position:relative;z-index:1;padding:8px 24px 160px;max-width:1100px;margin:0 auto}
+#vSpend h1{margin:18px 0;font-size:24px}
+#spendSummary{margin:0;display:grid;gap:16px}
+#spendSummary dt{font-weight:600}
+#spendSummary dd{margin:4px 0 0;color:var(--dim);font-variant-numeric:tabular-nums}
 /* дневник «Честный разговор»: тихая комната — без карты{position:relative;z-index:1;padding:8px 24px 170px;max-width:760px;margin:0 auto}
 #dLog{padding:18px 0}#dLog .dm{margin:0 0 18px;line-height:1.6;white-space:pre-wrap;font-size:16px}
 #dLog .dm.ch{margin-left:15%;color:var(--dim);font-size:15px;border-left:2px solid var(--line,rgba(var(--ink-rgb),.12));padding-left:12px}
@@ -311,7 +376,13 @@ kbd{flex:none;align-self:flex-start;font-family:'JetBrains Mono',monospace;font-
 .zdr pre{margin:6px 0 0 26px;font:12px/1.55 'JetBrains Mono',monospace;color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere}
 .z-ok{background:var(--green)}.z-warn{background:var(--amber)}.z-bad{background:#ff5a6e}.z-info{background:var(--faint)}
 @media (max-width:640px){.zdr summary{grid-template-columns:14px 1fr}.zdr summary div{grid-column:2}}
-.idni{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+.history-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.history-filters[hidden],#iMore[hidden]{display:none}
+.history-filters select,.history-filters input[type=search]{max-width:100%;min-width:0;min-height:36px;padding:6px 8px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit}
+#iBody .it:focus{outline:1px solid var(--accent);outline-offset:-1px}
+#iBody .it{overflow-wrap:anywhere}
+#iBody .it .chipf,#iMore{margin-top:8px}
+@media(max-width:550px){#iBody article.it{grid-template-columns:1fr;gap:4px}}
 .ichk{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--dim);cursor:pointer}
 .isum{margin:16px 0 6px;font-size:12px;color:var(--dim);font-family:'JetBrains Mono',monospace}
 .it,.ig summary{display:grid;grid-template-columns:56px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid rgba(var(--ink-rgb),.04)}
@@ -355,6 +426,13 @@ html[data-theme=light] .file-tile{--file-color:#586473}html[data-theme=light] .f
 .chtec-okno{background:var(--bg);border:1px solid var(--line);width:min(920px,100%);max-height:100%;display:flex;flex-direction:column}
 .chtec-sh{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:12px;opacity:.85;overflow-wrap:anywhere}
 .chtec-sh .lnk{font-size:18px}
+.chtec-actions{display:flex;flex:none;align-items:center;gap:10px}.chtec-download{display:none}
+#chtec:has(#chtecTelo > img){padding-top:calc(20px + env(safe-area-inset-top))}
+#chtec:has(#chtecTelo > img) .chtec-sh{opacity:1;align-items:center}
+#chtec:has(#chtecTelo > img) .chtec-actions > *{box-sizing:border-box;display:grid;place-items:center;min-height:48px;border-radius:14px;font:600 14px system-ui;cursor:pointer}
+#chtec:has(#chtecTelo > img) .chtec-download{padding:0 14px;background:var(--accent);color:var(--on-accent,#111);text-decoration:none}
+#chtec:has(#chtecTelo > img) .chtec-actions .lnk{width:48px;border:1px solid #a09a93;background:#363432;color:#fff;font-size:24px}
+#chtecTelo > img{max-width:100%;display:block;margin:auto}
 #chtecTelo{overflow:auto;padding:6px 22px 22px;font-size:15px;line-height:1.6}
 #chtecTelo h2,#chtecTelo h3,#chtecTelo h4,#chtecTelo h5{color:var(--accent);margin:18px 0 6px}
 #chtecTelo p{margin:6px 0}#chtecTelo ul{margin:6px 0;padding-left:22px}
@@ -421,8 +499,23 @@ html[data-theme=light] .file-tile{--file-color:#586473}html[data-theme=light] .f
 :root[data-theme=midnight]{--bg:#000;--ink:#f2f2f5;--dim:#a6a6ae;--faint:#9c9ca3;--accent:#4da3ff;--accent-rgb:77,163,255;--ink-rgb:242,242,245;--line:#35353c;--surface:#1b1b1f;--surface-raised:#27272e;--header:#000;--on-accent:#0a0a0c;--green:#86c9a7;--amber:#e0b36a}
 :root[data-theme=noir]{--bg:#101216;--ink:#e8eaed;--dim:#a5abb1;--faint:#9aa0a6;--accent:#8fb4d4;--accent-rgb:143,180,212;--ink-rgb:232,234,237;--line:#353c45;--surface:#1a1d22;--surface-raised:#252b32;--header:#101216;--on-accent:#0c0f13;--green:#8cbea3;--amber:#d9a05b}
 :root[data-theme=light]{color-scheme:light;--bg:#f4f0e7;--ink:#38352f;--dim:#686357;--faint:#736d60;--accent:#a34c32;--accent-rgb:163,76,50;--ink-rgb:56,53,47;--line:#d7cfbf;--surface:#fbf9f3;--surface-raised:#e9e2d6;--header:#f4f0e7;--on-accent:#fff;--green:#36704d;--amber:#895608}
+:root[data-theme=lis]{--bg:#0c1222;--ink:#f3ede0;--dim:#9aa7c2;--faint:#6e7d9d;--accent:#e5b55c;--accent-rgb:229,181,92;--ink-rgb:243,237,224;--line:rgba(229,181,92,.2);--surface:#141e33;--surface-raised:#1c2740;--header:#0a101f;--on-accent:#1a1308;--green:#7bc4a4;--amber:#f0a958}
+html,body,header,.panel,.m.ty{transition:background-color .7s ease,border-color .7s ease,color .7s ease}
 html[data-theme] body::before,html[data-theme] body::after{display:none}
+html[data-theme=lis] body::before{display:block;background:radial-gradient(1.3px 1.3px at 14% 22%,rgba(243,237,224,.55),transparent 65%),radial-gradient(1.5px 1.5px at 38% 12%,rgba(229,181,92,.6),transparent 65%),radial-gradient(1.2px 1.2px at 64% 18%,rgba(243,237,224,.45),transparent 65%),radial-gradient(1.6px 1.6px at 84% 28%,rgba(229,181,92,.5),transparent 65%),radial-gradient(1.2px 1.2px at 26% 68%,rgba(243,237,224,.4),transparent 65%),radial-gradient(1.4px 1.4px at 78% 74%,rgba(229,181,92,.45),transparent 65%),radial-gradient(900px 560px at 18% 8%,rgba(229,181,92,.05),transparent 72%);animation:lisTwinkle 7s ease-in-out infinite alternate}
+@keyframes lisTwinkle{0%{opacity:.55}100%{opacity:1}}
+.lis-scene{display:none;width:100%;max-width:196px;flex:none;align-items:center;justify-content:center;margin:-4px 0 -2px;opacity:.92;pointer-events:none}
+html[data-theme=lis] .lis-scene{display:flex}
+.lis-scene svg{width:100%;height:auto;display:block}
+.lis-tail{transform-box:fill-box;transform-origin:15% 75%;animation:lisTail 5.2s ease-in-out infinite}
+.lis-star{animation:lisTwinkle 3.8s ease-in-out infinite alternate}
+.lis-star.s2{animation-delay:1.4s}.lis-star.s3{animation-delay:2.6s}
+@keyframes lisTail{0%,100%{transform:rotate(0deg)}50%{transform:rotate(7deg)}}
+html[data-eclipse=lunar]{--bg:#0b0f19!important;--surface:#121826!important;--surface-raised:#192133!important;--header:#080c15!important;--ink:#e5ebf7!important;--dim:#95a3bd!important;--line:rgba(186,204,238,.22)!important;--accent:#a9c2ea!important;--accent-rgb:169,194,234!important;--on-accent:#0a0f18!important}
+@media(prefers-reduced-motion:reduce){html[data-theme=lis] body::before,.lis-tail,.lis-star{animation:none}}
 html[data-theme] .brand b{color:var(--ink);text-shadow:none}
+html[data-theme] .chipf,html[data-theme] #wq,html[data-theme] .obr-pane .hb{border-radius:8px;text-transform:none;letter-spacing:0;font-size:13px}
+html[data-theme] .obr-pane .hb{padding:7px 14px}
 html[data-theme] .panel{background:var(--surface);border-color:var(--line)}
 html[data-theme] .panel::before{opacity:.2}
 .theme-control{display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:11px;letter-spacing:0;text-transform:none;color:var(--dim)}
@@ -448,14 +541,13 @@ html[data-theme] .panel::before{opacity:.2}
 .chat-presence .chat-activity[data-state=idle] .activity-feed-item.latest:not(:last-child)::after{background:color-mix(in srgb,var(--line) 70%,transparent)}
 .activity-feed-item b{display:block;font-family:'JetBrains Mono',monospace;font-size:clamp(9px,calc(var(--chat-left,264px) * .036),12px);font-weight:400;color:var(--faint);letter-spacing:.04em;margin-bottom:1px}
 .chat-activity[hidden]{display:none}.activity-heading{display:flex;align-items:center;flex:none}.activity-heading [data-activity-title]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.activity-spinner{width:11px;height:11px;border:2px solid var(--accent);border-right-color:transparent;border-radius:50%;animation:activity-spin 1s linear infinite;flex:none}
-.chat-activity[data-state=stopped] .activity-spinner{animation:none;border-color:var(--amber)}
+.chat-activity[data-state=stalled] .activity-step{color:var(--amber)}
+.chat-activity[data-state=stalled] .activity-feed-item.latest::before{background:var(--amber);box-shadow:0 0 0 3px rgba(255,181,71,.22)}
 .activity-step{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
 .activity-clock{flex:none;white-space:nowrap;color:var(--dim);font:11px/1.4 'JetBrains Mono',monospace}
 .activity-stop{all:unset;box-sizing:border-box;cursor:pointer;flex:none;display:grid;place-items:center;width:28px;height:28px;font:18px/1 system-ui;color:var(--dim);border:1px solid var(--line);border-radius:5px}
 .activity-stop:hover{color:var(--ink);background:var(--surface)}.activity-stop:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .activity-stop[hidden]{display:none!important}.activity-stop[disabled]{opacity:.55;cursor:default}
-@keyframes activity-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.activity-spinner{animation:none}}
 @keyframes allyTextShimmer{0%{background-position:160% 0}100%{background-position:-160% 0}}
 .chat-activity[data-state=active] .activity-feed-item.latest,.chat-activity[data-state=active] .activity-step{
   background:linear-gradient(90deg,color-mix(in srgb,var(--ink) 56%,transparent) 0%,color-mix(in srgb,var(--ink) 56%,transparent) 36%,var(--ink) 50%,color-mix(in srgb,var(--ink) 56%,transparent) 64%,color-mix(in srgb,var(--ink) 56%,transparent) 100%);
@@ -464,6 +556,9 @@ html[data-theme] .panel::before{opacity:.2}
 }
 .chat-activity[data-state=active] .activity-feed-item.latest b{-webkit-text-fill-color:var(--dim);color:var(--dim)}
 @media(prefers-reduced-motion:reduce){.chat-activity[data-state=active] .activity-feed-item.latest,.chat-activity[data-state=active] .activity-step{animation:none;background:none;-webkit-text-fill-color:inherit;color:var(--ink)}}
+html[data-client=true] *,html[data-client=true] *::before,html[data-client=true] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html[data-client=true] .chat-activity[data-state=active] :is(.activity-feed-item.latest,.activity-step){background:none;-webkit-text-fill-color:inherit;color:var(--ink)}
+html[data-client=true] #bLayoutTools{display:none}
 html[data-theme] .m.ty{background:var(--surface-raised);border-color:var(--line)}
 html[data-theme=light] .say,html[data-theme=light] .m.ya{background:transparent}
 html[data-theme=light] .dot.on,html[data-theme=light] .prog i{box-shadow:none}
@@ -476,29 +571,58 @@ html[data-theme=light] .prog i{filter:brightness(.55) saturate(.7)}
 .at button[data-ref]{position:static;padding:6px 8px;border:1px solid var(--line);font:inherit;color:var(--accent);flex:none}
 #refPath{background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:10px;font:inherit}
 .file-tile.local-file{width:164px;min-height:100px;height:auto;cursor:default}.local-file small{display:block;font-size:10px;line-height:1.4;color:var(--dim)}
+.obr-wrap{display:grid;grid-template-columns:340px 1fr;gap:14px;height:100%;min-height:0}
+.obr-pane{display:flex;flex-direction:column;min-height:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.obr-top{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.obr-top input{flex:1;min-width:0;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px}
+.obr-list{flex:1;min-height:0;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
+.obr-item{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);cursor:pointer;text-align:left;transition:border-color .15s ease,background .15s ease}
+.obr-item:hover,.obr-item.on{border-color:var(--accent);background:rgba(var(--accent-rgb),.08)}
+.obr-item-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:4px}
+.obr-item-meta{font-size:11px;color:var(--dim);margin-bottom:4px}
+.obr-item-prev{font-size:12px;color:var(--ink);opacity:.88;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.obr-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:13px}
+.obr-log{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.obr-msg{max-width:78%;padding:10px 14px;border-radius:12px;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.obr-msg small{display:block;font-size:11px;color:var(--dim);margin-bottom:4px}
+.obr-msg.in{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
+.obr-msg.out{align-self:flex-end;background:rgba(var(--accent-rgb),.14);border:1px solid rgba(var(--accent-rgb),.34)}
+.obr-ev{margin-top:8px;border-top:1px solid var(--line);padding-top:10px;font-size:12px;color:var(--dim)}
+.obr-ev summary{cursor:pointer;color:var(--ink);font-weight:500;margin-bottom:6px}
+.obr-form{display:flex;gap:10px;align-items:flex-end;padding:12px 14px;border-top:1px solid var(--line);background:var(--bg)}
+.obr-form textarea{flex:1;min-height:46px;max-height:160px;resize:vertical;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;font-size:14px}
+.obr-act{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.obr-act small{font-size:11px;color:var(--dim)}
+@media(max-width:900px){.obr-wrap{grid-template-columns:1fr;grid-template-rows:220px 1fr}}
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><b>AllY</b><span id="providerName">подключаю исполнителя</span></div>
-  <nav class="tabs"><button class="tab on" id="tMap">Карта</button></nav>
+  <nav class="tabs"><button class="tab on" id="tMap">Карта</button><button class="tab" id="tTeam" title="Нейрокоманда: ведущая, доступные помощники и доли работы">Нейрокоманда</button><button class="tab" id="tIst" title="Что было за день: твои сообщения, мои ответы и действия, решения летописца">История работы</button></nav>
   <div class="st"><span><i class="dot" id="dLink"></i><span id="tLink">нет связи</span></span><span class="hide mono" id="tRepo"></span><span class="mono" id="clock"></span>
     <button class="hb" id="bPhone" type="button" title="Подключить телефон по QR-коду" aria-haspopup="dialog">Телефон</button>
-    <label class="theme-control"><span>Тема</span><select id="desktopTheme" aria-label="Цветовая тема интерфейса"><option value="teal">Бирюзовая</option><option value="graphite" selected>Графит</option><option value="midnight">Полночь</option><option value="noir">Тёмная</option><option value="light">Светлая</option></select></label>
+    <label class="theme-control"><span>Тема</span><select id="desktopTheme" aria-label="Цветовая тема интерфейса"><option value="teal">Бирюзовая</option><option value="graphite" selected>Графит</option><option value="midnight">Полночь</option><option value="noir">Тёмная</option><option value="light">Светлая</option><option value="lis">ЛиС</option></select></label>
     <details id="codexMenu" class="codex-menu" hidden><summary class="hb" title="Вход в Codex и управление очередью">Codex</summary><section id="codexBar" class="codex-bar" hidden>
   <div class="controls"><b id="codexStatus">Codex</b><button class="hb" id="codexLogin">Войти в Codex</button><button class="hb" id="codexDevice">Войти по коду</button><button class="hb" id="codexCheck">Проверить вход</button><button class="hb" id="codexRetry" hidden>Продолжить очередь</button></div>
   <pre id="codexLoginText" hidden></pre><a id="codexLoginLink" target="_blank" rel="noopener noreferrer" hidden>Открыть страницу входа ChatGPT</a><pre id="codexError" hidden></pre>
 </section></details>
-    <button class="hb" id="bEdit" title="Настроить карту: перетаскивать блоки мышью, тянуть границы, прятать и возвращать блоки">Настроить</button>
-    
-    
+    <button class="hb" id="bEdit" aria-pressed="false" title="Настроить карту: перетаскивать блоки мышью, тянуть границы, прятать и возвращать блоки">Настроить</button>
+    <button type="button" class="hb" id="bLayoutTools" aria-label="Настройки карты" aria-expanded="false" popovertarget="edbar" title="Настройки карты">⋯</button>
+
+
     <button class="hb" id="bOtz" title="Написать разработчикам" hidden>Отзывы</button>
     </div>
 </header>
 
-<div id="edbar" hidden><b>Настройка карты</b><span class="sub" title="К боку блока — встанет рядом. В середину блока — стопкой под ним. К самому низу на стык двух колонок — под обе. Размер — тяни границу между блоками.">тяни блоки мышью</span><span id="tray"></span>
-  <button class="hb" id="eCol" title="Добавить пустую колонку справа">+ колонка</button><button class="hb" id="eReset" title="Вернуть раскладку как была сначала">Сбросить</button><button class="hb go" id="eDone">Готово</button></div>
-<aside id="hist"><div class="ph">Переписка<small><button class="hb" id="bPin" title="Поставить переписку на карту, чтобы была видна всегда">на карту</button><button class="hb" id="bHistX">закрыть</button></small></div><div class="log" id="log"><div class="empty">Пока пусто.</div></div><section class="chat-activity" hidden aria-label="Ход работы"><div class="activity-heading"><i class="activity-spinner" aria-hidden="true"></i><span data-activity-title role="status" aria-live="polite"></span></div><div class="activity-step"></div><div class="activity-clock" aria-live="off"></div></section></aside>
+<div id="edbar" popover="auto" role="dialog" aria-labelledby="ed-title">
+  <div class="ed-title"><strong id="ed-title">Настройки карты</strong><button type="button" class="hb" popovertarget="edbar" popovertargetaction="hide" aria-label="Закрыть меню">×</button></div>
+  <p>Перетаскивай виджет за шапку, меняй размер за край.</p>
+  <div class="ed-actions"><button type="button" class="hb" id="eCol">Добавить колонку</button></div>
+  <div id="tray"></div>
+  <div class="ed-footer"><button type="button" class="hb" id="eReset">Сбросить раскладку</button><button type="button" class="hb go" id="eDone">Готово</button></div>
+</div>
+<aside id="hist"><div class="ph">Переписка<small><button class="hb" id="bPin" title="Поставить переписку на карту, чтобы была видна всегда">на карту</button><button class="hb" id="bHistX">закрыть</button></small></div><div class="log" id="log"><div class="empty">Пока пусто.</div></div><section class="chat-activity" hidden aria-label="Ход работы"><div class="activity-heading"><span data-activity-title role="status" aria-live="polite"></span></div><div class="activity-step"></div><div class="activity-clock" aria-live="off"></div></section></aside>
 
 <aside id="otz"><div class="ph"><span class="otz-title">Обратная связь</span><small><button type="button" class="hb otz-close" id="bOtzX" aria-label="Закрыть"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></small></div><div class="ob" id="otzB"></div></aside>
 
@@ -507,17 +631,58 @@ html[data-theme=light] .prog i{filter:brightness(.55) saturate(.7)}
 
 
 
+<section id="vIst" hidden>
+  <div class="wtop" aria-label="Режим истории">
+    <button type="button" class="chipf on" id="iMilestones" aria-pressed="true">Вехи</button>
+    <button type="button" class="chipf" id="iDay" aria-pressed="false">По дням</button>
+    <button type="button" class="chipf" id="iNow">Обновить</button>
+    <button type="button" class="chipf" id="iSpend">Расход токенов</button>
+  </div>
+  <form id="iFilters" class="history-filters">
+    <select id="iProject" aria-label="Проект"><option value="">Все проекты</option></select>
+    <select id="iMonth" aria-label="Месяц"><option value="">Весь период</option></select>
+    <select id="iSource" aria-label="Источник"><option value="manual">Ручные решения</option><option value="">Все источники</option><option value="summary">Дневные сводки</option></select>
+    <input id="iQuery" type="search" maxlength="200" placeholder="Поиск по вехам" aria-label="Поиск по вехам">
+    <button type="submit" class="chipf">Найти</button>
+  </form>
+  <div id="iDetails" class="history-filters" hidden>
+    <label>День <select id="iDni"></select></label>
+    <label class="ichk"><input type="checkbox" id="iHod"> Рабочие действия</label>
+  </div>
+  <div id="iStatus" class="isum" role="status"></div>
+  <div id="iBody"></div>
+  <button type="button" class="chipf" id="iMore" hidden>Показать ещё вехи</button>
+</section>
+<section id="vSpend" aria-labelledby="spendTitle" hidden>
+  <button type="button" class="chipf" id="spendBack">← История работы</button>
+  <h1 id="spendTitle" tabindex="-1">Расход токенов</h1>
+  <p id="spendEmpty">Замеров пока нет.</p>
+  <dl id="spendSummary" hidden>
+    <div><dt>Последний ход</dt><dd id="spendLastTurn"></dd></div>
+    <div><dt>Служебный текст AllY</dt><dd id="spendService"></dd></div>
+    <div><dt>Летописец сегодня</dt><dd id="spendChronicle"></dd></div>
+    <div><dt>Помощники сегодня</dt><dd id="spendHelpers"></dd></div>
+  </dl>
+</section>
 
 
 
 <main id="vMap"></main>
+<section id="vTeam" hidden></section>
 <!-- блоки карты; раскладку по колонкам собирает скрипт, спрятанные остаются здесь -->
 <div id="wpool" hidden>
-  <section class="w" data-w="zamer" data-t="Ресурсы"><div class="panel" style="--pc:#4da3ff"><div class="ph">Ресурсы<small><span id="zAt">ждёт замера</span> <button class="lnk" id="compactContext" type="button" title="Следующий ответ начнёт новую сессию; задача, checkpoint и история сохранятся" hidden>Сжать контекст</button></small></div><div id="compactNotice" class="sub" role="status" aria-live="polite" hidden></div><div id="zamer"><div class="empty">Цифры придут после первого ответа сессии.</div></div></div></section>
-  <section class="w" data-w="zhel" data-t="Ноутбук"><div class="panel" style="--pc:#5affc8"><div class="ph">Ноутбук<small>раз в 10 с</small></div><div id="zhel"><div class="empty">читаю датчики…</div></div></div></section>
-  <section class="w" data-w="hod" data-t="Поручения Джинни"><div class="panel"><div class="ph">Поручения Джинни<small></small></div><div id="taskBoard"><p class="task-help">Задачи сформулированы Джинни после сверки результатов. Перетаскивай карточки за ↕ — первая имеет высший приоритет. Нумерация всегда сверху вниз. Порядок сохраняется после перезапуска.</p><button class="lnk" id="taskRefresh" type="button">Обновить список</button><p id="taskNotice" role="status" aria-live="polite">Читаю поручения…</p><div id="taskGroups"></div><details id="taskAnswered"><summary>Выполнено / последние ответы <span id="taskAnsweredCount"></span></summary><p class="task-help">Ответ получен — не значит, что всё поручение выполнено. Результат нужно проверить; старые запросы остаются в истории.</p><div id="taskAnsweredRows"></div></details></div></div></section>
-  
-  <section class="w" data-w="chat" data-t="Переписка"><div class="panel chatw"><div class="ph">Переписка<small>вся история</small></div><div class="log" id="clog"><div class="core-float" id="coreFloat"><canvas id="core" title="Нажми и скажи"></canvas><div class="phase" id="phase">готова</div></div><div class="empty">Пока пусто.</div></div><section class="chat-activity" hidden aria-label="Ход работы"><div class="activity-heading"><i class="activity-spinner" aria-hidden="true"></i><span data-activity-title role="status" aria-live="polite"></span></div><div class="activity-step"></div><div class="activity-clock" aria-live="off"></div></section></div></section>
+  <section class="w" data-w="zamer" data-t="Ресурсы"><div class="panel" style="--pc:#4da3ff"><div class="ph">Ресурсы<small><span id="zAt" hidden></span> <button class="lnk" id="compactContext" type="button" title="Следующий ответ начнёт новую сессию; задача, checkpoint и история сохранятся" hidden>Сжать</button></small></div><div id="compactNotice" class="sub" role="status" aria-live="polite" hidden></div><div id="zamer"><div class="empty">Цифры придут после первого ответа сессии.</div></div></div></section>
+  <section class="w" data-w="zhel" data-t="Ноутбук"><div class="panel" style="--pc:#5affc8"><div class="ph">Ноутбук</div><div id="zhel"><div class="empty">читаю датчики…</div></div></div></section>
+  <section class="w" data-w="hod" data-t="Поручения Джинни"><div class="panel"><div class="ph">Поручения Джинни<small><button class="lnk" id="bIst" title="Вся история работы по дням">история →</button></small></div><div id="taskBoard"><p class="task-help">Задачи сформулированы Джинни после сверки результатов. Перетаскивай карточки за ↕ — первая имеет высший приоритет. Нумерация всегда сверху вниз. Порядок сохраняется после перезапуска.</p><button class="lnk" id="taskRefresh" type="button">Обновить список</button><p id="taskNotice" role="status" aria-live="polite">Читаю поручения…</p><div id="taskGroups"></div><details id="taskAnswered"><summary>Выполнено / последние ответы <span id="taskAnsweredCount"></span></summary><p class="task-help">Ответ получен — не значит, что всё поручение выполнено. Результат нужно проверить; старые запросы остаются в истории.</p><div id="taskAnsweredRows"></div></details></div></div></section>
+
+  <section class="w" data-w="chat" data-t="Переписка"><div class="panel chatw">
+    <div class="ph">Переписка<small>вся история</small></div>
+    <div class="chat-column">
+      <div class="chat-history"><div class="log" id="clog"><div class="core-float" id="coreFloat"><canvas id="core" title="Нажми и скажи"></canvas><div class="phase" id="phase">готова</div></div><div class="empty">Пока пусто.</div></div></div>
+      <section id="choiceQuestions" aria-label="Нужен твой ответ" hidden></section>
+    </div>
+    <section class="chat-activity" hidden aria-label="Ход работы"><div class="activity-heading"><span data-activity-title role="status" aria-live="polite"></span></div><div class="activity-step"></div><div class="activity-clock" aria-live="off"></div></section>
+  </div></section>
   <section class="w" data-w="say" data-t="Последний ответ"><div class="say" id="say"></div></section>
   <section class="w" data-w="asks" data-t="Ждёт тебя"><div class="panel" style="--pc:#5affc8"><div class="ph">Ждёт тебя<small id="nAsk">0</small></div><div id="asks"><div class="empty">Ничего не ждёт.</div></div></div></section>
   <section class="w" data-w="doki" data-t="Документы"><div class="panel" style="--pc:#b98cff"><div class="ph">Документы<small><span id="nDok"></span> <button class="lnk" id="bDokArh" title="Показать убранные в архив">архив</button></small></div><div id="doki"><div class="empty">Здесь соберутся отчёты и разборы, на которые я ссылаюсь в ответах.</div></div></div></section>
@@ -539,7 +704,7 @@ html[data-theme=light] .prog i{filter:brightness(.55) saturate(.7)}
  <p id="refError" role="status" aria-live="polite"></p>
 </dialog>
 
-<div id="chtec" hidden onclick="if(event.target===this)this.hidden=true"><div class="chtec-okno"><div class="chtec-sh"><span id="chtecPut"></span><button class="lnk" onclick="$('#chtec').hidden=true" title="Закрыть (Esc)">✕</button></div><div id="chtecTelo"></div></div></div>
+<div id="chtec" hidden onclick="if(event.target===this)this.hidden=true"><div class="chtec-okno"><div class="chtec-sh"><span id="chtecPut"></span><div class="chtec-actions"><a id="chtecDownload" class="chtec-download">Скачать</a><button class="lnk" onclick="$('#chtec').hidden=true" title="Закрыть (Esc)" aria-label="Закрыть просмотр">✕</button></div></div><div id="chtecTelo"></div></div></div>
 <script src="/resurs.js"></script>
 <script src="/engines.js"></script><script src="/task-board.js"></script>
 <dialog class="phone-dialog" id="mobileDialog" aria-labelledby="phoneTitle">
@@ -554,6 +719,9 @@ html[data-theme=light] .prog i{filter:brightness(.55) saturate(.7)}
 </dialog>
 <script src="/mobile-connect.js"></script>
 <script src="/okno.js"></script>
+<script src="/okno-otzyvy.js"></script>
+
+<script src="/okno-history.js"></script>
 <script src="/komandy.js"></script>
 <script src="/kesh.js"></script>
 

@@ -143,6 +143,7 @@ function createStartup(icon) {
   })
 
   win.setMenu(null)
+  win.webContents.setAudioMuted(true)
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
   let shownAt = 0
@@ -168,7 +169,6 @@ function createStartup(icon) {
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key === 'Escape') {
       event.preventDefault()
-      win.close()
     }
   })
 

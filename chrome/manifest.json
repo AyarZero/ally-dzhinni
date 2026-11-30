@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "AllY — вкладка Chrome",
+  "version": "0.2.0",
+  "minimum_chrome_version": "120",
+  "description": "Подключает вкладку или профиль Chrome к локальной AllY.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "action": { "default_popup": "panel.html" },
+  "background": { "service_worker": "worker.js" }
+}

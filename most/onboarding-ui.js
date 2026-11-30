@@ -8,13 +8,18 @@
   const getStore = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const setStore = (key, val) => { try { localStorage.setItem(key, val); } catch {} };
 
-  let dialog = null, step = 1, activeNet = 'claude', checking = false, wideMode = getStore(WIDE_KEY) === '1';
+  let dialog = null, step = 1, activeNet = 'codex', checking = false, wideMode = getStore(WIDE_KEY) === '1';
   let aggState = { configured: false, baseUrl: 'https://openrouter.ai/api', defaultModel: '', keyMask: '' };
   let qoderState = { installed: false, authenticated: false }, loginPolls = new Map(), loginMessages = new Map(), aggTestMsg = '';
+  let aggregatorVerified = false, aggregatorModel = '', statusError = '', startError = '', leadConfirmed = false;
+  let aggDraft = null;
 
   function netStatus(id) {
     if (id === 'aggregator') {
-      return aggState.configured ? { cls: 'ok', text: 'Ключ задан ✓' } : { cls: 'off', text: 'Ключ не задан' };
+      if (!aggState.configured) return { cls: 'off', text: 'Нужен ключ' };
+      if (!aggregatorVerified) return { cls: 'warn', text: 'Проверь связь' };
+      if (netStatus('claude').cls === 'off') return { cls: 'warn', text: 'Нужен Claude CLI' };
+      return { cls: 'ok', text: 'Связь проверена' };
     }
     if (id === 'qoder') {
       if (qoderState.installed && qoderState.authenticated) return { cls: 'ok', text: 'Подключено ✓' };
@@ -22,11 +27,15 @@
     }
     const p = typeof providerState !== 'undefined' ? providerState : null;
     const obs = (p?.availability || []).find(r => r.executor === id)?.observation;
-    if (!obs || obs.service === 'unavailable') return { cls: 'off', text: 'Не установлено' };
-    if (obs.auth === 'authenticated') return { cls: 'ok', text: 'Подключено ✓' };
+    if (obs?.service === 'missing') return { cls: 'off', text: 'Не установлено' };
+    if (obs?.service === 'unavailable') return { cls: 'off', text: 'Недоступно' };
+    if (obs?.service === 'available' && obs.auth === 'authenticated') return { cls: 'ok', text: 'Подключено ✓' };
+    if (!obs) return { cls: 'off', text: 'Не проверено' };
     if (obs.service === 'available') return { cls: 'warn', text: obs.auth === 'unknown' ? 'Проверь вход' : 'Нужен вход' };
     return { cls: 'off', text: 'Не проверено' };
   }
+
+  const readyLeads = () => getData().NETWORKS.filter(net => net.id !== 'qoder' && netStatus(net.id).cls === 'ok');
 
   function injectStyles() {
     if (document.getElementById('onboarding-styles')) return;
@@ -105,12 +114,16 @@
   async function loadStatus() {
     try {
       const r = await fetch('/api/onboarding/status');
-      if (r.ok) {
-        const data = await r.json();
-        if (data.aggregator) aggState = data.aggregator;
-        if (data.qoder) qoderState = data.qoder;
+      if (!r.ok) return false;
+      const data = await r.json();
+      if (data.aggregator) {
+        const next = data.aggregator;
+        if (!next.configured || next.baseUrl !== aggState.baseUrl || next.keyMask !== aggState.keyMask || next.defaultModel !== aggState.defaultModel) aggregatorVerified = false;
+        aggState = next;
       }
-    } catch {}
+      if (data.qoder) qoderState = data.qoder;
+      return true;
+    } catch { return false; }
   }
 
   function pollLogin(engine) {
@@ -129,6 +142,8 @@
       } catch {
         clearInterval(timer);
         loginPolls.delete(engine);
+        loginMessages.set(engine, { error: 'Статус входа неизвестен. Закончи вход в браузере и нажми «Проверить подключение».' });
+        renderDialog();
       }
     }, 1500);
     loginPolls.set(engine, timer);
@@ -136,11 +151,12 @@
 
   function renderStep1(body) {
     const { WIDGETS = [] } = getData();
-    body.innerHTML = `<div class="ob-widgets">${WIDGETS.map(w => `
+    body.innerHTML = `<p>Для первого ответа достаточно одной нейросети. Подключи свою подписку или API-ключ. Остальные подключения можно добавить позже из меню нейросети рядом с полем сообщения.</p>
+      <details><summary>Что есть в AllY</summary><div class="ob-widgets">${WIDGETS.map(w => `
       <section class="ob-wcard">
         <h3><span>${esc(w.icon)}</span><span>${esc(w.title)}</span></h3>
         <p>${esc(w.text)}</p>
-      </section>`).join('')}</div>`;
+      </section>`).join('')}</div></details>`;
   }
 
   function renderStep2(body) {
@@ -178,7 +194,7 @@
         </label>
         <div class="ob-actions">
           <button type="button" class="ob-btn primary" id="obAggSave">Сохранить</button>
-          <button type="button" class="ob-btn" id="obAggTest">Проверить связь (бесплатно)</button>
+          <button type="button" class="ob-btn" id="obAggTest">Проверить связь</button>
           ${aggState.configured ? '<button type="button" class="ob-btn" id="obAggClear">Удалить ключ</button>' : ''}
           <span class="ob-status" id="obAggNotice" role="status" aria-live="polite">${esc(aggTestMsg)}</span>
         </div>
@@ -193,14 +209,15 @@
         <button type="button" class="ob-btn" data-ob-check="1">Проверить подключение</button>
         ${loginInfo?.url ? `<a class="ob-btn" href="${esc(loginInfo.url)}" target="_blank" rel="noopener">Открыть ссылку входа</a>` : ''}
       </div>
-      ${loginInfo ? `<p class="ob-status">${esc(loginInfo.error || (loginInfo.running ? 'Ожидаю завершения входа в браузере…' : 'Авторизация завершена, статус обновлён.'))}</p>` : ''}
+      ${loginInfo ? `<p class="ob-status" role="status">${esc(loginInfo.error || (loginInfo.running ? 'Заверши вход в браузере и вернись в AllY.' : 'Окно входа закрылось. Проверь статус подключения выше.'))}</p>` : ''}
       ${tipHtml}`;
 
     body.innerHTML = `
       <div class="ob-toolbar">
         <span class="ob-status">Подключено: <b>${readyCount}</b> из ${NETWORKS.length}</span>
-        <button type="button" class="ob-btn" id="obRefreshBtn">${checking ? 'Проверяю CLI…' : 'Проверить все подключения'}</button>
+        <button type="button" class="ob-btn" id="obRefreshBtn" ${checking ? 'disabled' : ''}>${checking ? 'Проверяю…' : 'Проверить все подключения'}</button>
       </div>
+      ${statusError ? `<p class="ob-status" role="status">${esc(statusError)}</p>` : ''}
       <div class="ob-grid">
         <div class="ob-nav">${NETWORKS.map(n => {
           const badge = netStatus(n.id);
@@ -216,6 +233,11 @@
     const refBtn = body.querySelector('#obRefreshBtn');
     if (refBtn) refBtn.onclick = refreshAllConnections;
     body.querySelectorAll('[data-ob-check]').forEach(btn => btn.onclick = refreshAllConnections);
+    if (net.isAggregator) {
+      const fields = ['obAggUrl', 'obAggKey', 'obAggModel'].map(id => body.querySelector('#' + id));
+      if (aggDraft) fields.forEach((field, i) => { field.value = aggDraft[i]; });
+      fields.forEach(field => field.oninput = () => { aggDraft = fields.map(input => input.value); });
+    }
 
     body.querySelectorAll('[data-ob-login]').forEach(btn => btn.onclick = async () => {
       const engine = btn.dataset.obLogin;
@@ -236,6 +258,7 @@
       const urlEl = body.querySelector('#obAggUrl');
       if (!urlEl) return;
       urlEl.value = btn.dataset.preset;
+      urlEl.oninput?.();
       urlEl.focus();
     });
 
@@ -254,7 +277,9 @@
         const j = await r.json();
         if (!r.ok || !j.ok) throw new Error(j.error || 'Не удалось сохранить настройки');
         aggState = j.aggregator;
-        aggTestMsg = 'Сохранено локально ✓';
+        aggregatorVerified = false;
+        aggDraft = null;
+        aggTestMsg = 'Сохранено. Теперь нажми «Проверить связь».';
         if (j.provider && typeof renderProvider === 'function') renderProvider(j.provider);
         if (j.provider && typeof window.renderEngine === 'function') window.renderEngine(j.provider);
         renderDialog();
@@ -269,16 +294,19 @@
       testBtn.disabled = true;
       if (notice) notice.textContent = 'Проверяю доступ к /models…';
       try {
-        const payload = {
-          baseUrl: body.querySelector('#obAggUrl')?.value?.trim() || aggState.baseUrl,
-          kluch: body.querySelector('#obAggKey')?.value?.trim() || undefined
-        };
-        const r = await fetch('/api/aggregator/test', { method: 'POST', headers: { 'content-type': 'application/json', 'x-dzhinni': '1' }, body: JSON.stringify(payload) });
+        if (!aggState.configured || body.querySelector('#obAggKey')?.value?.trim() || body.querySelector('#obAggUrl')?.value?.trim() !== aggState.baseUrl || body.querySelector('#obAggModel')?.value?.trim() !== (aggState.defaultModel || '')) {
+          if (notice) notice.textContent = 'Сохрани введённые данные, затем проверь связь.';
+          return;
+        }
+        const r = await fetch('/api/aggregator/test', { method: 'POST', headers: { 'content-type': 'application/json', 'x-dzhinni': '1' }, body: '{}' });
         const j = await r.json();
-        aggTestMsg = j.ok ? `Связь подтверждена ✓ (моделей: ${j.count ?? 0})` : ('Ошибка: ' + (j.error || 'проверка не прошла'));
+        aggregatorModel = aggState.defaultModel || j.sample?.[0] || '';
+        aggregatorVerified = r.ok && j.ok === true && Boolean(aggregatorModel);
+        aggTestMsg = aggregatorVerified ? `Связь подтверждена. Выбрана модель ${aggregatorModel}.` : (j.error || 'Модели недоступны. Проверь настройки шлюза или укажи модель.');
         renderDialog();
-      } catch (e) {
-        aggTestMsg = 'Ошибка: ' + e.message;
+      } catch {
+        aggregatorVerified = false;
+        aggTestMsg = 'Проверка не завершилась. Проверь интернет и повтори.';
         renderDialog();
       } finally { testBtn.disabled = false; }
     };
@@ -289,53 +317,58 @@
       try {
         const r = await fetch('/api/aggregator', { method: 'POST', headers: { 'content-type': 'application/json', 'x-dzhinni': '1' }, body: JSON.stringify({ clearKey: true }) });
         const j = await r.json();
-        if (r.ok && j.ok) { aggState = j.aggregator; aggTestMsg = 'Ключ удалён'; renderDialog(); }
+        if (!r.ok || !j.ok) throw Error(j.error || 'Не удалось удалить ключ');
+        aggState = j.aggregator; aggregatorVerified = false; aggDraft = null; aggTestMsg = 'Ключ удалён'; renderDialog();
+      } catch (error) { aggTestMsg = error.message; renderDialog();
       } finally { clearBtn.disabled = false; }
     };
   }
 
   function renderStep3(body) {
-    const { NETWORKS = [] } = getData();
+    leadConfirmed = false;
     const p = typeof providerState !== 'undefined' ? providerState : null;
-    const currentMode = p?.selection?.mode || p?.executor || 'auto';
-    const ready = NETWORKS.filter(n => n.id !== 'qoder' && netStatus(n.id).cls === 'ok');
+    const mode = p?.selection?.mode || p?.executor || 'auto';
+    const currentMode = mode === 'claude' && p?.executorSettings?.claude?.model?.startsWith('tokenator:') ? 'aggregator' : mode;
+    const ready = readyLeads();
     if (!ready.length) {
       body.innerHTML = `<div class="ob-detail"><p>Пока не подключено ни одной ведущей нейросети. Подключи хотя бы одну (или агрегатор API), чтобы AllY могла отвечать.</p><div class="ob-actions"><button type="button" class="ob-btn primary" id="obBackToNets">Вернуться к подключению</button></div></div>`;
       const backBtn = body.querySelector('#obBackToNets');
       if (backBtn) backBtn.onclick = () => { step = 2; renderDialog(); };
       return;
     }
-    const leadMap = new Map();
-    leadMap.set('auto', { id: 'auto', title: 'Авто (рекомендуется)', sub: 'Выбирает доступную подключённую нейросеть по приоритету' });
-    for (const n of ready) {
-      const leadId = n.id === 'aggregator' ? 'claude' : n.id;
-      if (!leadMap.has(leadId)) {
-        leadMap.set(leadId, { id: leadId, title: n.short, sub: n.sub });
-      } else if (n.id === 'aggregator') {
-        const cur = leadMap.get(leadId);
-        leadMap.set(leadId, { id: leadId, title: `${cur.title} · Агрегатор API`, sub: `${cur.sub} / OpenRouter` });
-      }
-    }
-    const choices = [...leadMap.values()];
-    body.innerHTML = `<p class="ob-status">Выбери, кто будет вести диалог по умолчанию:</p><div class="ob-lead-list">${choices.map(c => `
+    const choices = ready.map(net => ({ id: net.id, title: net.short, sub: net.costNote || net.sub }));
+    if (ready.some(net => !['deepseek', 'aggregator'].includes(net.id))) choices.unshift({ id: 'auto', title: 'Авто', sub: 'Выбирает доступную нейросеть по настройкам AllY' });
+    leadConfirmed = choices.some(choice => choice.id === currentMode);
+    body.innerHTML = `<p>Выбери нейросеть для первого ответа. После выбора можно открыть чат с готовым примером сообщения.</p>
+      ${startError ? `<p class="ob-status" role="status">${esc(startError)}</p>` : ''}<div class="ob-lead-list">${choices.map(c => `
       <div class="ob-lead-row">
         <div><b>${esc(c.title)}</b><div class="ob-status">${esc(c.sub)}</div></div>
-        <button type="button" class="ob-btn ${currentMode === c.id ? 'solid' : 'primary'}" data-set-lead="${esc(c.id)}">${currentMode === c.id ? 'Выбрана ✓' : 'Выбрать'}</button>
+        <button type="button" class="ob-btn primary" aria-pressed="${currentMode === c.id}" data-set-lead="${esc(c.id)}">${currentMode === c.id ? 'Выбрана ✓' : 'Выбрать'}</button>
       </div>`).join('')}</div>`;
     body.querySelectorAll('[data-set-lead]').forEach(btn => btn.onclick = async () => {
       btn.disabled = true;
       try {
-        const r = await fetch('/engine/settings', { method: 'POST', headers: { 'content-type': 'application/json', 'x-dzhinni': '1' }, body: JSON.stringify({ mode: btn.dataset.setLead }) });
+        const id = btn.dataset.setLead;
+        const settings = { mode: id === 'aggregator' ? 'claude' : id };
+        if (id === 'aggregator') settings.executorSettings = { claude: { model: 'tokenator:' + aggregatorModel } };
+        if (id === 'claude' && p?.executorSettings?.claude?.model?.startsWith('tokenator:')) settings.executorSettings = { claude: { model: null } };
+        const r = await fetch('/engine/settings', { method: 'POST', headers: { 'content-type': 'application/json', 'x-dzhinni': '1' }, body: JSON.stringify(settings) });
         const prov = await r.json();
-        if (r.ok && prov && typeof renderProvider === 'function') renderProvider(prov);
-        renderDialog();
-      } finally { btn.disabled = false; }
+        if (!r.ok) throw Error(prov.error || 'Не удалось выбрать нейросеть. Попробуй ещё раз.');
+        if (typeof renderProvider === 'function') renderProvider(prov);
+        startError = '';
+      } catch (error) { startError = error.message; }
+      finally { btn.disabled = false; renderDialog(); }
     });
   }
 
   function renderDialog() {
     if (!dialog) return;
-    dialog.querySelectorAll('[data-ob-step]').forEach(tab => tab.classList.toggle('on', Number(tab.dataset.obStep) === step));
+    dialog.querySelectorAll('[data-ob-step]').forEach(tab => {
+      const active = Number(tab.dataset.obStep) === step;
+      tab.classList.toggle('on', active);
+      tab.setAttribute('aria-current', active ? 'step' : 'false');
+    });
     const body = dialog.querySelector('#obBody');
     if (!body) return;
     if (step === 1) renderStep1(body);
@@ -343,8 +376,8 @@
     else renderStep3(body);
     const prev = dialog.querySelector('#obPrev'), next = dialog.querySelector('#obNext'), finish = dialog.querySelector('#obFinish');
     if (prev) prev.hidden = step === 1;
-    if (next) next.hidden = step === 3;
-    if (finish) finish.hidden = step !== 3;
+    if (next) { next.hidden = step === 3; next.textContent = step === 1 ? 'Подключить нейросеть' : 'Перейти к первому сообщению'; }
+    if (finish) finish.hidden = step !== 3 || !leadConfirmed;
   }
 
   async function refreshAllConnections() {
@@ -352,18 +385,23 @@
     checking = true;
     renderDialog();
     try {
-      const [provRes] = await Promise.all([
+      const [provRes, statusOk] = await Promise.all([
         fetch('/codex/status', { method: 'POST', headers: { 'content-type': 'application/json', 'x-dzhinni': '1' }, body: '{}' }).then(r => r.ok ? r.json() : null).catch(() => null),
         loadStatus()
       ]);
       if (provRes && typeof renderProvider === 'function') renderProvider(provRes);
+      statusError = provRes && statusOk ? '' : 'Не удалось обновить часть статусов. Проверь, что AllY запущена, и повтори проверку.';
     } finally {
       checking = false;
       renderDialog();
     }
   }
 
-  async function openOnboarding() {
+  async function openOnboarding(network) {
+    if (typeof network === 'string') {
+      step = 2;
+      activeNet = network;
+    }
     injectStyles();
     if (!dialog) {
       dialog = document.createElement('dialog');
@@ -372,26 +410,26 @@
       dialog.setAttribute('aria-labelledby', 'obTitle');
       dialog.innerHTML = `
         <div class="ob-head">
-          <h2 id="obTitle" tabindex="-1">Знакомство с AllY · Быстрый старт</h2>
+          <h2 id="obTitle" tabindex="-1">Быстрый старт AllY</h2>
           <div class="ob-head-actions">
             <button type="button" class="ob-btn ghost ob-expand" id="obExpand" aria-pressed="false" title="Режим чтения · развернуть шире">⤢ Режим чтения</button>
             <button type="button" class="ob-close" id="obClose" aria-label="Закрыть"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
           </div>
         </div>
         <div class="ob-stepper">
-          <button type="button" class="ob-step-tab" data-ob-step="1"><b>1</b><span>Интерфейс</span></button>
-          <button type="button" class="ob-step-tab" data-ob-step="2"><b>2</b><span>Нейросети</span></button>
-          <button type="button" class="ob-step-tab" data-ob-step="3"><b>3</b><span>Старт</span></button>
+          <button type="button" class="ob-step-tab" data-ob-step="1"><b>1</b><span>Начало</span></button>
+          <button type="button" class="ob-step-tab" data-ob-step="2"><b>2</b><span>Подключения</span></button>
+          <button type="button" class="ob-step-tab" data-ob-step="3"><b>3</b><span>Первое сообщение</span></button>
         </div>
         <div id="obBody"></div>
         <div class="ob-footer">
-          <button type="button" class="ob-btn ghost" id="obLater">Настрою позже</button>
+          <button type="button" class="ob-btn ghost" id="obLater">Посмотреть без подключения</button>
           <div class="ob-actions" style="margin:0">
             <button type="button" class="ob-btn" id="obPrev">← Назад</button>
             <button type="button" class="ob-btn primary" id="obNext">Далее →</button>
-            <button type="button" class="ob-btn solid" id="obFinish" hidden>Начать работу в AllY</button>
+            <button type="button" class="ob-btn solid" id="obFinish" hidden>Открыть чат с примером</button>
           </div>
-        </div>`;
+    </div>`;
       document.body.append(dialog);
       const applyWide = () => {
         dialog.className = 'onboarding-dialog' + (wideMode ? ' ob-wide' : '');
@@ -403,44 +441,50 @@
         }
       };
       applyWide();
-      const closeDone = focusInput => {
-        setStore(DONE_KEY, '1');
-        dialog.close();
-        if (focusInput) (document.getElementById('q') || document.getElementById('msg'))?.focus?.();
-      };
+      dialog.addEventListener('close', () => { aggDraft = null; });
       dialog.querySelector('#obExpand').onclick = () => { wideMode = !wideMode; setStore(WIDE_KEY, wideMode ? '1' : '0'); applyWide(); };
       dialog.querySelector('#obClose').onclick = () => dialog.close();
-      dialog.querySelector('#obLater').onclick = () => closeDone(false);
-      dialog.querySelector('#obFinish').onclick = () => closeDone(true);
+      dialog.querySelector('#obLater').onclick = () => { setStore(DONE_KEY, 'later'); dialog.close(); };
+      dialog.querySelector('#obFinish').onclick = () => {
+        if (!leadConfirmed || !readyLeads().length) return;
+        setStore(DONE_KEY, 'chat'); dialog.close();
+        const input = document.getElementById('q') || document.getElementById('msg');
+        if (input && !input.value.trim()) {
+          input.value = 'Привет! Коротко расскажи, чем можешь помочь в AllY.';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        input?.focus();
+        const hint = document.getElementById('hint');
+        if (hint) hint.textContent = 'Нажми «Отправить». Рабочую папку проекта можно выбрать кнопкой рядом с названием AllY.';
+      };
       dialog.querySelector('#obPrev').onclick = () => { if (step > 1) { step--; renderDialog(); } };
       dialog.querySelector('#obNext').onclick = () => { if (step < 3) { step++; renderDialog(); } };
       dialog.querySelectorAll('[data-ob-step]').forEach(t => t.onclick = () => { step = Number(t.dataset.obStep); renderDialog(); });
-      dialog.addEventListener('click', e => {
+      dialog.addEventListener('click', async e => {
         const kop = e.target?.closest?.('.kop');
         if (!kop) return;
         const pre = kop.closest('.kod')?.querySelector('pre');
         const text = pre?.textContent || '';
         if (!text) return;
-        try { navigator.clipboard?.writeText?.(text); } catch {}
-        kop.textContent = 'Скопировано ✓';
+        try { await navigator.clipboard.writeText(text); kop.textContent = 'Скопировано ✓'; }
+        catch { kop.textContent = 'Скопируй вручную'; }
         setTimeout(() => { kop.textContent = 'копировать'; }, 1500);
       });
     }
-    await loadStatus();
     renderDialog();
     if (!dialog.open) { dialog.showModal(); dialog.querySelector('#obTitle')?.focus(); }
+    const statusOk = await loadStatus();
+    statusError = statusOk ? '' : 'Не удалось прочитать статусы. Нажми «Проверить все подключения».';
+    renderDialog();
   }
 
   document.addEventListener('DOMContentLoaded', () => {
     const isClient = document.documentElement?.dataset?.client === 'true' || document.body?.dataset?.client === 'true';
     const freshReset = typeof window !== 'undefined' && !!window.__allyFreshReset;
     if (!isClient || (!freshReset && getStore(DONE_KEY))) return;
-    setTimeout(async () => {
+    setTimeout(() => {
       if ((!freshReset && getStore(DONE_KEY)) || dialog?.open) return;
-      await loadStatus();
-      const p = typeof providerState !== 'undefined' && providerState?.availability ? providerState : await fetch('/api/provider').then(r => r.ok ? r.json() : null).catch(() => null);
-      const hasAuth = (p?.availability || []).some(r => r.observation?.auth === 'authenticated') || aggState.configured;
-      if (!hasAuth || freshReset) void openOnboarding();
+      void openOnboarding();
     }, 900);
   });
 

@@ -11,15 +11,16 @@ import { dshTurn } from './dsh-turn.mjs'
 import { antigravityTurn } from './antigravity-cli.mjs'
 import { codexLivePool } from './codex-live.mjs'
 import { subscriptionEnv } from './local-executor-probes.mjs'
+import { recordSpend, usageEvent } from './token-spend.mjs'
 
 export const TEKST_MAX = 400000
 const fail = (status, message) => Object.assign(new Error(message), { status })
 
-export function tekstHod({ repo, route, settings = () => ({}), timeoutMs = 300000,
+export function tekstHod({ repo, storage, route, settings = () => ({}), timeoutMs = 300000,
   turns = { claude: claudeTurn, codex: codexTurn, deepseek: dshTurn, antigravity: antigravityTurn }, codexPool = null }) {
   let running = false
   let pool = codexPool
-  return async function tekst({ prompt, lyogkaya = false } = {}) {
+  return async function tekst({ prompt, lyogkaya = false, purpose = '' } = {}) {
     if (typeof prompt !== 'string' || !prompt.trim()) throw fail(400, 'пустой запрос')
     if (prompt.length > TEKST_MAX) throw fail(413, 'запрос длиннее ' + TEKST_MAX + ' символов')
     if (running) throw fail(429, 'текстовый ход уже идёт')
@@ -31,9 +32,10 @@ export function tekstHod({ repo, route, settings = () => ({}), timeoutMs = 30000
     // Лёгкая работа (разбор летописи) по подписке Claude — на haiku; запасной Агрегатор держит свою модель.
     if (executor === 'claude' && lyogkaya && !chosen.reserve) model = 'haiku'
     running = true
+    let usage = null
     try {
       const common = { prompt, cwd: repo, thread: null, images: [], readOnly: true, timeout: timeoutMs,
-        onEvent: () => {}, onChild: () => {} }
+        onEvent: event => { usage = usageEvent(event) || usage }, onChild: () => {} }
       let text
       if (executor === 'codex') {
         pool ||= codexLivePool({ idleMs: 60e3 })
@@ -46,6 +48,7 @@ export function tekstHod({ repo, route, settings = () => ({}), timeoutMs = 30000
       if (!text) throw fail(502, executor + ' ответил пустым текстом')
       return { text, executor, model, reserve: !!chosen.reserve }
     } finally {
+      if (purpose === 'chronicle') recordSpend(storage, { kind: 'chronicle', usage })
       running = false
     }
   }

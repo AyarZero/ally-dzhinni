@@ -98,6 +98,14 @@ export function probeQoderInstalled(env = process.env) {
 }
 
 export function engineLogin(engine, repo, env = process.env) {
+  if (engine === 'antigravity') {
+    return {
+      running: false,
+      text: '',
+      url: null,
+      error: 'У Antigravity CLI нет команды «agy auth login»: запусти «agy» в терминале, выполни /login и затем нажми «Проверить подключение».'
+    }
+  }
   const spec = resolveLoginSpec(engine, env)
   if (!spec) {
     return { running: false, text: '', url: null, error: 'Интерактивный вход поддержан для Claude, Codex, Antigravity и Qoder.' }

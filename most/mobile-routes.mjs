@@ -6,6 +6,7 @@ import { gzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { basename, dirname, join } from 'node:path'
 import { qrPng } from './qr.mjs'
+import { visibleDraft } from './claude-draft.mjs'
 import { mobileContextReader } from './mobile-context.mjs'
 import { mobileTaskReader } from './mobile-task-catalog.mjs'
 
@@ -25,27 +26,69 @@ export const MOBILE_DATA = process.env.DZHINNI_MOBILE_DATA || 'D:/Cache/DzhinniM
 export const MOBILE_APK = process.env.DZHINNI_MOBILE_APK || 'D:/Cache/DzhinniMobile/releases/dzhinni-0.5.5.apk'
 export const MOBILE_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 const json = (res, code, value) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(value)) }
+export function mobileCodexAccounts(codexAccounts) {
+  if (!codexAccounts) return null
+  return {
+    active: codexAccounts.active,
+    multi: codexAccounts.multi,
+    accounts: (codexAccounts.accounts || []).map(({ id, nick, active, authenticated, quota, resetOffer, login }) => ({
+      id, nick, active, authenticated, quota,
+      resetOffer: resetOffer && typeof resetOffer.creditId === 'string' && resetOffer.creditId
+        ? { creditId: resetOffer.creditId, windows: Array.isArray(resetOffer.windows) ? resetOffer.windows.filter(w => typeof w === 'string') : [] }
+        : null,
+      ...(login?.running ? { login: { running: true } } : {}),
+    }))
+  }
+}
 export function mobileState({ provider, state, getChat, zhizn, context, balance = null }) {
   const p = provider?.status() || {}
+  const taskStartedAt = Date.parse(p.task?.started_at) || 0
   // Окно на компе закрыто → срок закрытия моста; телефон считает остаток сам, часы сверяет по заголовку Date.
   const z = zhizn?.status() || null
   return { most: { zakrytieAt: z?.deadline ?? null, zhdyotHod: !!z?.zhdyotHod }, provider: { provider: p.provider, executor: p.executor, busy: !!p.busy, queued: p.queued || 0,
+    queuedItems: Array.isArray(p.queuedItems) ? p.queuedItems : [],
+    queueWaitReason: p.queueWaitReason ?? null,
+    hiddenChatIds: Array.isArray(p.hiddenChatIds) ? p.hiddenChatIds : [],
+    ...(p.codexAccounts ? { codexAccounts: mobileCodexAccounts(p.codexAccounts) } : {}),
+    ...(p.helperRoster ? { helperRoster: p.helperRoster } : {}),
+    ...(p.helperLead ? { helperLead: p.helperLead } : {}),
     needsReview: p.needsReview || 0, paused: !!p.paused,
     error: p.error || '', waiting: p.waiting || '', selection: p.selection ? { mode: p.selection.mode } : null,
+    ...(p.workspace ? { workspace: { name: p.workspace.name, isHome: !!p.workspace.isHome } } : {}),
     context: context ?? p.context ?? null,
+    tokenSpend: p.tokenSpend ?? null,
     contextPolicy: p.contextPolicy ?? null,
-    contextCompaction: p.contextCompaction ? { state: p.contextCompaction.state, requestedAt: p.contextCompaction.requestedAt } : null,
+    contextCompaction: p.contextCompaction ? { state: p.contextCompaction.state, requestedAt: p.contextCompaction.requestedAt, mode: p.contextCompaction.mode ?? null } : null,
     canCompactContext: p.canCompactContext === true,
     contextCompactionMode: p.contextCompactionMode ?? null,
     compactTarget: p.compactTarget ?? null,
     // без порога автокомпакта телефон делил на окно модели.
     claudeAutoCompactTokens: p.claudeAutoCompactTokens ?? null,
+    antigravityContextLimit: p.antigravityContextLimit ?? null,
     executorSettings: p.executorSettings ?? null, executorCatalog: p.executorCatalog ?? null,
     capabilities: { queue: true, steer: p.steerLive === true, sentAt: true, stopFlush: p.stopFlush === true, expedite: typeof provider?.expedite === 'function' },
     task: p.task ? { title: p.task.title, status: p.task.status, inputPhase: p.task.inputPhase, model: p.task.model, requested_model: p.task.requested_model,
       startedAt: Date.parse(p.task.started_at) || null, step: p.task.step?.text ? { text: String(p.task.step.text).slice(0, 120), at: p.task.step.at || null } : null,
+      activity: p.task.activity ? {
+        kind: String(p.task.activity.kind || '').slice(0, 24), descendants: Number(p.task.activity.descendants) || 0,
+        names: Array.isArray(p.task.activity.names) ? p.task.activity.names.slice(0, 4).map(s => String(s).slice(0, 40)) : [],
+        activeWorktrees: Number(p.task.activity.activeWorktrees) || 0, at: Number(p.task.activity.at) || null
+      } : null,
+      stalled: p.task.stalled ? { since: Number(p.task.stalled.since) || null, seconds: Number(p.task.stalled.seconds) || 0,
+        summary: String(p.task.stalled.summary || '').slice(0, 180) } : null,
+      steps: (Array.isArray(state?.hod) ? state.hod : [])
+        .filter(h => h && !h.konec && h.text && (!taskStartedAt || Number(h.at) >= taskStartedAt)).slice(-40)
+        .map(h => ({ text: String(h.text).slice(0, 120), at: Number(h.at) || null })),
       // The answer being written right now (claude-draft.mjs): only while the turn runs.
-      draft: p.busy && p.task.draft?.text ? { text: String(p.task.draft.text).slice(-4000), at: p.task.draft.at || null } : null } : null,
+      draft: (() => {
+        if (!p.busy || !p.task.draft?.text) return null
+        const clean = visibleDraft(String(p.task.draft.text))
+        if (!clean) return null
+        const lastAssistant = [...getChat()].reverse().find(m => m && m.who === 'ya')
+        if (lastAssistant && visibleDraft(String(lastAssistant.text || '')) === clean) return null
+        return { text: clean, at: p.task.draft.at || null }
+      })() } : null,
+    deepseekUsage: p.deepseekUsage ?? null,
     availability: (p.availability || []).map(row => ({ executor: row.executor, auth: row.observation?.auth, observedAt: row.observation?.observedAt ?? null,
       quota: row.observation?.quota ?? { state: 'unknown' } })),
     // Saved DeepSeek API balance: money, not a subscription quota; empty list = nothing checked yet.
@@ -58,18 +101,21 @@ export function mobileState({ provider, state, getChat, zhizn, context, balance 
       // Older Android versions treat every unreceived delivery as a waiting card.
       // Only a live queue item may create one; terminal history keeps its real receipt
       // state without inventing receivedAt or offering a resend.
-      return { who: m.who, text: m.text, at: m.at,
-        ...(m.sentAt ? { sentAt: m.sentAt } : {}), files: m.files || [], ...(m.engine ? { engine: m.engine } : {}),
+      const receivedAt = m.who === 'ty' ? (m.receivedAt || (m.sentAt > 0 && delivery?.receivedAt > 0 ? delivery.receivedAt : null)) : null
+      return { who: m.who, text: m.text, at: receivedAt || m.at,
+        ...(m.sentAt ? { sentAt: m.sentAt } : {}), ...(receivedAt ? { receivedAt } : {}),
+        files: m.files || [], ...(m.engine ? { engine: m.engine } : {}),
+        ...(m.who === 'ya' && m.responseId ? { responseId: m.responseId } : {}),
         ...(m.messageId ? { messageId: m.messageId, clientMessageId: m.clientMessageId,
           delivery: waiting || received ? delivery : null, ...(review ? { review: delivery.phase } : {}) }
           : m.clientMessageId ? { clientMessageId: m.clientMessageId } : {}) }
     })
-      .sort((a, b) => (a.sentAt || a.at || 0) - (b.sentAt || b.at || 0)),
+      .sort((a, b) => (a.receivedAt || a.sentAt || a.at || 0) - (b.receivedAt || b.sentAt || b.at || 0)),
     // помощники и фоновые дела работают — телефон писал «На связи».
     processes: Object.values(state?.processes || {}).filter(q => Number(q?.progress) < 100 && !q?.stoit)
       .sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 5)
       .map(q => ({ id: String(q.id || ''), name: String(q.name || q.id || '').slice(0, 80), progress: Number(q.progress) || 0 })),
-    questions: (state.voprosy || []).filter(q => !q.otvechen).map(q => ({ id: q.id, text: q.text })).slice(-10),
+    questions: (state.voprosy || []).filter(q => !q.otvechen).slice(0, 10).map(q => ({ id: q.id, text: q.text, ...(q.options?.length ? { options: q.options } : {}) })),
     asks: Object.values(state.asks || {}).map(q => ({ id: q.id, tool: q.tool, what: q.what })).slice(-10) }
 }
 export async function mobileControl(action, payload = {}) {
@@ -100,7 +146,9 @@ export async function mobileRoutes({ req, res, url, HERE, REPO, provider, state,
     const before = provider?.status() || {}
     const measured = await readContext(REPO, before)
     const after = provider?.status() || {}
-    const context = after.executor === before.executor && after.threadId === before.threadId ? measured : null
+    const sameContext = after.executor === before.executor && after.threadId === before.threadId &&
+      after.codexAccounts?.active === before.codexAccounts?.active
+    const context = sameContext ? measured : null
     const balance = await helperSnapshot(helpers)
     const value = {...mobileState({ provider, state, getChat, zhizn, context, balance }), taskCatalog: await readTasks(REPO)}, data = JSON.stringify(value)
     // 338 КБ на опрос. Tokenator's synthetic observedAt is Date.now() on every read.

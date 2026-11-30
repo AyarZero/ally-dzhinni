@@ -26,7 +26,7 @@ export const isTokenator = model => typeof model === 'string' && model.startsWit
 export const tokenatorModel = model => model.slice(TOKENATOR_PREFIX.length)
 
 function aggregatorFile(repo = process.cwd(), env = process.env) {
-  const storage = env.DZHINNI_ENGINE_DATA || join(repo, 'projects', 'dzhinni', 'most', '.opencode-data')
+  const storage = env.DZHINNI_ENGINE_DATA || join(repo, 'projects', 'dzhinni', 'most', '.ally-data')
   return join(storage, 'aggregator.json')
 }
 

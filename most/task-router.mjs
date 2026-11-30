@@ -10,6 +10,11 @@ export const ROUTE_ORDER = ['claude', 'codex', 'deepseek']
 export const DIRECT_EXECUTORS = [...ROUTE_ORDER, 'antigravity']
 export const ASSIGN_PREFIX = /^\s*(codex|claude|deepseek|dsh|antigravity|agy)\s*:\s*/i
 const ASSIGN_ALIAS = { dsh: 'deepseek', agy: 'antigravity' }
+export const normalizeAssignedExecutor = name => {
+  if (!name) return null
+  const key = String(name).trim().toLowerCase()
+  return ASSIGN_ALIAS[key] || key
+}
 
 // candidates: [{ executor, eligible, reason, quota, observation }] from the registry.
 // assigned: owner directive already stripped from content at enqueue (or the raw «codex: …» prefix here).
@@ -21,13 +26,14 @@ export function routeTask({ content = '', images = [], candidates = [], preferen
   const eligible = candidates.filter(row => row.eligible && order.includes(row.executor))
   // 1. The owner's explicit word beats every other rule for this one turn.
   const match = ASSIGN_PREFIX.exec(text)
-  const want = (assigned ?? (match ? (ASSIGN_ALIAS[match[1].toLowerCase()] || match[1].toLowerCase()) : null))
+  const want = normalizeAssignedExecutor(assigned ?? (match ? match[1] : null))
   if (want) {
     const row = byId[want]
     if (row?.eligible) return { executor: want, source: 'user', reason: 'назначено тобой в сообщении',
       stripPrefix: match && !assigned ? true : undefined, taskType: kind.task_type }
     return { executor: null, source: 'user', taskType: kind.task_type,
-      reason: `Ты назначил ${want}, но он недоступен (${row?.reason ?? 'нет свежих данных'})`,
+      reason: checkingAvailability(row) ? 'Сообщение сохранено. Проверяю доступность выбранной нейросети.'
+        : `Ты назначил ${want}, но он недоступен (${row?.reason ?? 'нет свежих данных'})`,
       action: ownerAction(row) }
   }
   // 2. A manual global choice is respected; it is not delegation and is never rewritten silently.
@@ -35,7 +41,8 @@ export function routeTask({ content = '', images = [], candidates = [], preferen
     const row = byId[preference]
     if (row?.eligible) return { executor: preference, source: 'manual', reason: 'глобальный выбор в окне', taskType: kind.task_type }
     return { executor: null, source: 'manual', taskType: kind.task_type,
-      reason: `Выбранный исполнитель ${preference} недоступен (${row?.reason ?? 'нет свежих данных'})`,
+      reason: checkingAvailability(row) ? 'Сообщение сохранено. Проверяю доступность выбранной нейросети.'
+        : `Выбранный исполнитель ${preference} недоступен (${row?.reason ?? 'нет свежих данных'})`,
       action: ownerAction(row) }
   }
   // 3. Auto: Jinny decides among confirmed-eligible subordinates.
@@ -64,6 +71,8 @@ function pick(rows, order, taskType, hasImages) {
     reason: `${place}${model ? ', модель ' + model : ''}, класс задачи «${taskType}»${hasImages ? ', поддержаны картинки' : ''}; глубина рассуждений данными не подтверждена` }
 }
 
+const checkingAvailability = row => ['status_stale', 'status_unknown', 'refresh_required', 'quota_unknown'].includes(row?.reason)
+
 function ownerAction(row) {
   const reason = row?.reason ?? 'status_unknown'
   if (reason === 'images_unsupported') return 'Действие: этот исполнитель не читает картинки — переключись на Antigravity, Codex или Claude, либо отправь сообщение без картинки.'
@@ -73,9 +82,9 @@ function ownerAction(row) {
       ? 'Действие: дождись сброса квоты (время — в «Ресурсах») или проверь подписку ChatGPT.'
       : 'Действие: дождись сброса квоты (время — в «Ресурсах») или переключи нейросеть.'
   }
+  if (reason === 'auth_unknown') return 'Связь с нейросетью временно не подтверждена — пробую восстановить автоматически.'
   if (reason.startsWith('blocked_auth') || reason.startsWith('auth_')) return 'Действие: войди в исполнителя — раздел «Нейросети», кнопка входа.'
-  if (reason.startsWith('service_')) return 'Действие: проверь, что CLI исполнителя установлен и запускается на ноутбуке.'
-  if (reason === 'status_stale' || reason === 'status_unknown') return 'Действие: нажми «Проверить связь» в разделе «Нейросети».'
-  if (reason === 'refresh_required') return 'Действие: нажми «Проверить связь» в разделе «Нейросети» — нужны свежие данные.'
-  return 'Действие: открой раздел «Нейросети» и проверь состояние исполнителей.'
+  if (reason.startsWith('service_')) return 'Связь с нейросетью временно пропала — пробую восстановить автоматически.'
+  if (checkingAvailability(row)) return 'Проверка идёт автоматически.'
+  return 'Действие: не требуется — проверяю состояние нейросетей автоматически.'
 }

@@ -7,8 +7,8 @@ function chatSplitClamp(panelWidth,desiredWidth,savedRatio){
  const target=desiredWidth!=null?desiredWidth:(savedRatio>0&&savedRatio<1?Math.round(panelWidth*savedRatio):CHAT_SPLIT_DEFAULT);
  return Math.round(Math.min(Math.max(target,CHAT_SPLIT_MIN),maxLeft));
 }
-function attachChatSplit(panel,bar,container){
- if(!panel||!bar||!container||typeof document==='undefined'||typeof panel.querySelector!=='function')return;
+function attachChatSplit(panel,bar,column){
+ if(!panel||!bar||!column||typeof document==='undefined'||typeof panel.querySelector!=='function')return;
  let split=panel.querySelector('.chat-split');
  if(!split){
   split=document.createElement('div');
@@ -16,9 +16,9 @@ function attachChatSplit(panel,bar,container){
   split.setAttribute('role','separator');split.setAttribute('aria-orientation','vertical');
   split.setAttribute('aria-label','Изменить соотношение левой и правой части переписки');
   split.tabIndex=0;split.title='Потяни, чтобы изменить размер · двойной клик — по умолчанию';
-  panel.insertBefore(split,container);
- }else if(bar.nextElementSibling!==split||split.nextElementSibling!==container){
-  panel.insertBefore(split,container);
+  panel.insertBefore(split,column);
+ }else if(bar.nextElementSibling!==split||split.nextElementSibling!==column){
+  panel.insertBefore(split,column);
  }
  if(split._bound)return;split._bound=true;
  const doc=panel.ownerDocument||document;
@@ -119,15 +119,25 @@ function placeCoreFloat(container) {
  if (!core) return;
  const panel = container.closest?.('.chatw');
  if (!panel) return;
+ const column = panel.querySelector('.chat-column') || container;
  let bar = panel.querySelector('.chat-presence');
  if (!bar) {
   bar = document.createElement('div');bar.className = 'chat-presence';
-  panel.insertBefore(bar, container);
+  panel.insertBefore(bar, column);
  }
  if (core.parentElement !== bar) bar.prepend(core);
+ if (!bar._lisScene && typeof document.createElement === 'function') {
+  const scene = document.createElement('div');
+  scene.id = 'lisScene'; scene.className = 'lis-scene';
+  scene.setAttribute('aria-hidden', 'true');
+  scene.innerHTML = '<svg viewBox="0 0 180 54" fill="none" xmlns="http://www.w3.org/2000/svg"><circle class="lis-star s1" cx="24" cy="14" r="1.4" fill="#f3ede0" opacity=".75"/><path class="lis-star s2" d="M150 9l1.2 3.2 3.2 1.2-3.2 1.2-1.2 3.2-1.2-3.2-3.2-1.2 3.2-1.2z" fill="#e5b55c" opacity=".85"/><circle class="lis-star s3" cx="122" cy="18" r="1.1" fill="#f3ede0" opacity=".6"/><path d="M18 52c24-11 49-16 72-16s48 5 72 16" stroke="rgba(229,181,92,.45)" stroke-width="1.3" stroke-linecap="round"/><g transform="translate(52,18)"><path d="M10 21c0-6.5 4.2-11.5 9.5-11.5S29 14.5 29 21z" stroke="rgba(243,237,224,.45)" stroke-width="1"/><path d="M19.5 19.5v-5.5" stroke="#7bc4a4" stroke-width="1.2" stroke-linecap="round"/><circle cx="19.5" cy="13" r="2.6" fill="#df828e"/></g><g transform="translate(106,15)"><path class="lis-tail" d="M18 22c6-1 11-5 10-9-1-2-4-1-6 2" stroke="#e5b55c" stroke-width="2" stroke-linecap="round"/><path d="M7 22l3-10 4-4 3 4 2 10z" fill="#e5b55c"/><polygon points="9.5,9 11,3 13.5,8" fill="#e5b55c"/><polygon points="14,8 16.5,3 17.5,9" fill="#f0c97a"/><circle cx="13" cy="10.2" r=".8" fill="#1a1308"/></g></svg>';
+  bar._lisScene = scene;
+  bar.append(scene);
+ }
  const activity = panel.querySelector('.chat-activity');
  if (activity && activity.parentElement !== bar) bar.append(activity);
- attachChatSplit(panel, bar, container);
+ if (bar._lisScene && activity && bar._lisScene.nextElementSibling !== activity) bar.insertBefore(bar._lisScene, activity);
+ attachChatSplit(panel, bar, column);
 }
 function patchChatRows(container, rows) {
  const core = container.id === 'clog' && typeof document !== 'undefined' ? document.getElementById('coreFloat') : null;
@@ -140,9 +150,11 @@ function patchChatRows(container, rows) {
   if(!cached||cached.signature!==row.signature) {
    const template=container.ownerDocument.createElement('template');template.innerHTML=row.html();
    const node=template.content.firstElementChild;
+   if(node?.dataset)node.dataset.chatKey=row.key;
    if(cached)cached.node.replaceWith(node);
    cached={signature:row.signature,node};changed=true;
   }
+  if(cached.node?.dataset&&!cached.node.dataset.chatKey)cached.node.dataset.chatKey=row.key;
   const at=[...container.children].filter(el=>el.id!=='coreFloat')[i];
   if(at!==cached.node){container.insertBefore(cached.node,at||null);changed=true}
   next.set(row.key,cached);
@@ -157,38 +169,112 @@ function chatLocalFiles(text){
  return{body:body.trim(),files};
 }
 function chatLocalFileTiles(files){return files.map(f=>`<div class="file-tile local-file" title="${esc(f.path)}" role="group" aria-label="${esc(f.name)}, файл на компьютере"><span class="file-type">${esc((f.name.split('.').pop()||'ФАЙЛ').toUpperCase())}</span><span class="file-title">${esc(f.name)}</span><small>${Math.round(f.bytes/1048576)} МБ · На компьютере</small></div>`).join('')}
+function chatInline(s){
+ const zhir=[],raw=s.replace(/\*\*([^*\n]+)\*\*/g,(_,x)=>{zhir.push(x);return '\u0002'+(zhir.length-1)+'\u0002'})
+ return sPutyami(raw).replace(/\u0002(\d+)\u0002/g,(_,n)=>'<b>'+esc(zhir[+n])+'</b>')
+}
 function chatHtml(t){return String(t).split(/```[a-z]*\n?([\s\S]*?)```/).map((ch,i)=>i%2?kodBlok(ch.replace(/\n$/,'')):
- ch.split('\n').map(s=>{
+ // Явные переносы нужны HTML-буферу: получатель может убрать CSS white-space.
+ ch.split(/\r?\n/).map(s=>{
   if(/^\s*! \S/.test(s))return '\u0000'+kodBlok(s.trim())+'\u0000'
   if(/^\s*📎\s*\S/.test(s))return '\u0000'+fajlKartochka(s.replace(/^\s*📎\s*/,'').trim())+'\u0000'
-  const zhir=[],raw=s.replace(/\*\*([^*\n]+)\*\*/g,(_,x)=>{zhir.push(x);return '\u0002'+(zhir.length-1)+'\u0002'})
-  return sPutyami(raw).replace(/\u0002(\d+)\u0002/g,(_,n)=>'<b>'+esc(zhir[+n])+'</b>')
- }).join('\n')).join('\u0000').replace(/\n?\u0000\n?/g,'')}
+  if(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(s))return '\u0000<hr class="chat-hr">\u0000'
+  const hm=/^\s*(#{1,6})\s+(.+)$/.exec(s)
+  if(hm)return '\u0000<div class="chat-h chat-h'+Math.min(hm[1].length,4)+'">'+chatInline(hm[2].trim())+'</div>\u0000'
+  return chatInline(s)
+ }).join('<br>')).join('\u0000').replace(/(?:<br>)?\u0000(?:<br>)?/g,'')}
 let chatNeedsPaint=false;
 if(typeof addEventListener==='function'){
  const resume=()=>{if(chatNeedsPaint)renderChat()};
  addEventListener('focus',resume);document.addEventListener('visibilitychange',resume);
 }
+const draftState={executor:'',target:'',shown:0,lastGrowAt:0,raf:0,paintedLen:-1,cursor:false};
+function draftCommonPrefix(a,b){const n=Math.min(a.length,b.length);let i=0;while(i<n&&a[i]===b[i])i++;return i}
+function draftSafeGoal(text,idleMs){
+ if(!text)return 0;if(idleMs>=650)return text.length;
+ if(!/[\p{L}\p{N}]/u.test(text[text.length-1]))return text.length;
+ const floor=Math.max(0,text.length-28);
+ for(let i=text.length-1;i>floor;i--)if(/[\s.,!?:;()[\]{}«»"'—–\-/]/.test(text[i-1]))return i;
+ return text.length;
+}
+function paintSmoothDraft(force=false){
+ if(typeof $!=='function')return;
+ const boxes=[$('#log'),$('#clog')].map(el=>el?.querySelector?.('.m.ya.draft')).filter(Boolean);
+ if(!boxes.length||!draftState.target)return;
+ const idleMs=Math.max(0,Date.now()-draftState.lastGrowAt),goal=draftSafeGoal(draftState.target,idleMs);
+ if(draftState.shown<goal){
+  const behind=goal-draftState.shown;
+  const step=behind<=24?Math.max(1,Math.ceil(behind/8)):behind<=120?Math.max(3,Math.floor(behind/10)):Math.min(28,Math.floor(behind/8));
+  draftState.shown=Math.min(goal,draftState.shown+step);
+  const code=draftState.target.charCodeAt(draftState.shown-1);
+  if(code>=0xd800&&code<=0xdbff&&draftState.shown<draftState.target.length)draftState.shown++;
+ }
+ const wantCursor=draftState.shown<draftState.target.length||idleMs<700;
+ if(force||draftState.shown!==draftState.paintedLen||wantCursor!==draftState.cursor){
+  draftState.paintedLen=draftState.shown;draftState.cursor=wantCursor;
+  const html=chatHtml(draftState.target.slice(0,draftState.shown))+(wantCursor?'<span class="kursor" aria-hidden="true"></span>':'');
+  for(const box of boxes){
+   const body=box.querySelector('.draft-body');if(!body)continue;
+   const lg=box.closest?.('.log'),niz=lg&&vnizu(lg);
+   body.innerHTML=html;
+   if(niz)lg.scrollTop=lg.scrollHeight;
+  }
+ }
+ if((draftState.shown<draftState.target.length||wantCursor)&&!draftState.raf){
+  const sched=typeof requestAnimationFrame==='function'?requestAnimationFrame:fn=>setTimeout(fn,33);
+  draftState.raf=sched(()=>{draftState.raf=0;paintSmoothDraft(false)});
+ }
+}
+function syncSmoothDraft(executor,text){
+ if(!text){
+  if(draftState.raf){const cancel=typeof cancelAnimationFrame==='function'?cancelAnimationFrame:clearTimeout;cancel(draftState.raf);draftState.raf=0}
+  draftState.target='';draftState.shown=0;draftState.paintedLen=-1;draftState.cursor=false;draftState.executor='';return;
+ }
+ draftState.executor=executor||'';
+ if(text!==draftState.target){
+  const keep=draftCommonPrefix(draftState.target,text);
+  if(draftState.shown>keep)draftState.shown=keep;
+  draftState.target=text;draftState.lastGrowAt=Date.now();
+ }
+}
 function renderChat(){
  // Defer DOM updates only when the document is hidden; render immediately when visible even if unfocused.
  if(typeof document!=='undefined'&&document.hidden){chatNeedsPaint=true;return}
  chatNeedsPaint=false;
- window.syncComposerQueue?.(providerState);
- const seen=new Map(),rows=chat.map(m=>{
+ window.syncComposerQueue?.(providerState,chat);
+ const hiddenIds=new Set([
+  ...(Array.isArray(providerState?.queuedItems)?providerState.queuedItems.map(x=>x?.id).filter(Boolean):[]),
+  ...(Array.isArray(providerState?.hiddenChatIds)?providerState.hiddenChatIds:[])
+ ]);
+ const visibleChat=chat.filter(m=>!(m&&m.who==='ty'&&m.messageId&&hiddenIds.has(m.messageId)));
+ const seen=new Map(),rows=visibleChat.map(m=>{
   const id=m.messageId||`${m.at}:${m.who}`,n=seen.get(id)||0;seen.set(id,n+1);
   const local=m.who==='ty'?chatLocalFiles(m.text):{body:m.text,files:[]};
   return {key:`message:${id}:${n}`,signature:JSON.stringify(m),html:()=>`<div class="m ${m.who==='ty'?'ty':'ya'}"><small>${esc(otKogo(m))} · ${hm(m.at)}</small>${chatHtml(local.body)}${chatLocalFileTiles(local.files)}${mFiles(m.files)}</div>`}
  });
  if(!rows.length)rows.push({key:'empty',signature:'empty',html:()=>'<div class="empty">Пока пусто.</div>'});
  const dr=providerState?.busy&&providerState?.task?.draft?.text;
- if(dr)rows.push({key:'draft',signature:`${providerState.executor}:${dr}`,html:()=>`<div class="m ya draft"><small>${esc(providerState.executor||'Джинни')} · пишет…</small>${chatHtml(dr)}<span class="kursor">▍</span></div>`});
- const svoe=chat.at(-1)?.who==='ty';
+ syncSmoothDraft(providerState?.executor,dr||'');
+ if(dr)rows.push({key:'draft',signature:`live:${providerState?.executor||''}`,html:()=>`<div class="m ya draft"><small>${esc(providerState?.executor||'Джинни')} · пишет…</small><div class="draft-body"></div></div>`});
  for(const lg of[$('#log'),$('#clog')]){
   const bylo=+lg.dataset.len||0,pervyy=!lg.dataset.pokazan,niz=vnizu(lg);
-  if(!patchChatRows(lg,rows)){placeCoreFloat(lg);continue}lg.dataset.len=chat.length;
-  if(pervyy||niz||(svoe&&chat.length>bylo)){if(lg.clientHeight)lg.dataset.pokazan=1;lg.scrollTop=lg.scrollHeight;
+  let anchorKey=null,anchorOffset=0;
+  if(!pervyy&&!niz&&lg.children){
+   for(const child of lg.children){
+    if(child.id==='coreFloat'||!child.dataset?.chatKey)continue;
+    if(!Number.isFinite(child.offsetTop)||!Number.isFinite(child.offsetHeight))break;
+    if(child.offsetTop+child.offsetHeight>lg.scrollTop+2){anchorKey=child.dataset.chatKey;anchorOffset=child.offsetTop-lg.scrollTop;break}
+   }
+  }
+  if(!patchChatRows(lg,rows)){placeCoreFloat(lg);continue}lg.dataset.len=visibleChat.length;
+  if(pervyy||niz){if(lg.clientHeight)lg.dataset.pokazan=1;lg.scrollTop=lg.scrollHeight;
    for(const im of lg.querySelectorAll('img'))if(!im.complete&&!im._chatScrollBound){im._chatScrollBound=true;im.addEventListener('load',()=>{if(vnizu(lg))lg.scrollTop=lg.scrollHeight},{once:true})}}
-  strelka(lg,!niz&&!pervyy&&chat.length>bylo&&!svoe?chat.length-bylo:0)
+  else if(anchorKey&&lg.children){
+   const anchored=[...lg.children].find(c=>c.dataset?.chatKey===anchorKey);
+   if(anchored&&Number.isFinite(anchored.offsetTop))lg.scrollTop=Math.max(0,anchored.offsetTop-anchorOffset);
+  }
+  strelka(lg,!niz&&!pervyy&&visibleChat.length>bylo?visibleChat.length-bylo:0)
  }
+ if(dr)paintSmoothDraft(true);
  $('#bHist').innerHTML='История'+(unread?`<b>${unread}</b>`:'')
 }

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Chrome для AllY</title>
+<style>
+  :root{color-scheme:light dark;font:14px system-ui}
+  body{margin:16px;width:252px;line-height:1.45}
+  h1{font-size:16px;margin:0 0 8px;overflow-wrap:anywhere}
+  label,input,button{display:block;width:100%;box-sizing:border-box}
+  input,button{font:inherit;min-height:36px;margin:4px 0 10px}
+  p{margin:6px 0;overflow-wrap:anywhere}
+  [hidden]{display:none!important}
+</style>
+<h1>Chrome для AllY</h1>
+<p id="status" role="status"></p>
+<form hidden>
+  <label for="code">Код из настроек Codex в AllY</label>
+  <input id="code" required spellcheck="false" autocomplete="off">
+  <details><summary>Порт AllY</summary><input id="port" aria-label="Порт AllY" type="number" min="1024" max="65535" value="8794" required></details>
+  <button type="submit" value="profile">Подключить все сайты профиля</button>
+  <button type="submit" value="tab">Подключить эту вкладку</button>
+</form>
+<button id="disconnect" hidden>Отключить Chrome</button>
+<script src="panel.js" defer></script>
+</html>

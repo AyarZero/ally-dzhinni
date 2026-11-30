@@ -91,7 +91,7 @@ export function resolvedBlock(block, sample) {
   if (block.kind === 'quota' && sample.executor === 'claude') {
     return positive(block.until) ? sample.observedAt >= block.until : sample.observedAt >= block.at + 5 * 3600000
   }
-  return block.kind === 'quota' && sample.quota.state === 'available' && sample.executor === 'codex' && sample.modelAvailable
+  return block.kind === 'quota' && sample.quota.state === 'available' && ['codex', 'antigravity'].includes(sample.executor) && sample.modelAvailable
 }
 
 export function eligibility(record, { now = Date.now(), maxAgeMs = MAX_AGE_MS, images = false, tools = false,

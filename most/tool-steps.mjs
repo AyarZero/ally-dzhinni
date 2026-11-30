@@ -28,6 +28,11 @@ function describeCommand(command) {
   if (/\bnpm\s+(ci|install|test|run)\b/i.test(raw)) return 'работаю с пакетами npm'
   if (/Get-CimInstance|Get-Process|Stop-Process|Get-ScheduledTask/i.test(raw)) return 'проверяю процессы и службы'
   if (/urllib|Invoke-RestMethod|127\.0\.0\.1:\d+/i.test(raw)) return 'проверяю локальный сервер'
+  if (/\badb(?:\.exe)?\b/i.test(raw)) return 'работаю с эмулятором Android'
+  if (/android[\\/]+build\.py/i.test(raw)) return 'собираю Android APK'
+  if (/worktree-writers\.mjs/i.test(raw)) return 'работаю с помощниками в worktree'
+  if (/pomoshchnik\.mjs/i.test(raw)) return 'запускаю помощника'
+  if (/playwright/i.test(raw)) return 'проверяю интерфейс в браузере'
   const script = raw.match(/(?:python|node)\s+["']?([^\s"']+\.(?:py|mjs|cjs|js))/i)
   if (script) return 'запускаю ' + short(script[1])
   return 'запускаю команду'

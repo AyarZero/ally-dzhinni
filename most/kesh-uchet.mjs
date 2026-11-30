@@ -1,5 +1,5 @@
 // Учёт кэша подсказки по ходам Claude и причина промаха.
-// Файл `.opencode-data/kesh-hody.jsonl` (имя папки историческое): одна строка на результат хода Claude.
+// Файл `.ally-data/kesh-hody.jsonl` (имя папки историческое): одна строка на результат хода Claude.
 // Мост ничего не меняет в самом Claude Code CLI — только считает то, что CLI сам сообщает в usage итога хода.
 import { appendFile, readFile, mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'

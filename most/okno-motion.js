@@ -14,17 +14,17 @@ const oknoMotion = (() => {
  sync();
  return {
   active,
-  loop(draw) {
+  loop(draw, canDraw = active) {
    let wanted = false, raf = null;
    const tick = ts => {
     raf = null;
-    if (!wanted || !active()) return;
+    if (!wanted || !canDraw()) return;
     draw(ts);
     loop.sync();
    };
    const loop = {
     sync() {
-     if (wanted && active()) { if (raf === null) raf = requestAnimationFrame(tick); }
+     if (wanted && canDraw()) { if (raf === null) raf = requestAnimationFrame(tick); }
      else if (raf !== null) { cancelAnimationFrame(raf); raf = null; }
     },
     start() { wanted = true; loop.sync(); },

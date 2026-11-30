@@ -2,11 +2,12 @@
 // Ждёт мост (../most/server.mjs) на 127.0.0.1:8798 и показывает его страницу.
 // ярлык на панели задач запускает Dzhinni.exe напрямую, без переменной DZHINNI_PORT;
 // прежнее умолчание 8794 показывало «Жду локальный мост…» навсегда — теперь умолчание совпадает с живым мостом.
-const { app, BrowserWindow, dialog, session, shell } = require('electron')
-const net = require('net')
+const { app, BrowserWindow, dialog, session, shell, ipcMain } = require('electron')
+const fs = require('fs')
 const path = require('path')
 const clientRuntime = require('./client-runtime.cjs')(__dirname)
 const { createStartup } = require('./startup')
+const { createClientUpdater, checkUpdate } = require('./client-update.cjs')
 
 const PORT = clientRuntime.port
 const ADRES = `http://127.0.0.1:${PORT}`
@@ -14,12 +15,55 @@ const ZNACHOK = path.join(__dirname, 'dzhinni.ico')
 const RAZRESHENO = new Set(['media', 'clipboard-read', 'clipboard-sanitized-write', 'notifications'])
 const previewOrigins = new Set()
 
+// Папка установки клиента: на уровень выше «programma» лежат app, most, core и .ally-client.json.
+// В режиме разработки (electron из node_modules) такого набора нет — кнопка обновления тогда скрыта,
+// чтобы не обещать установку там, где её некуда ставить.
+function naytiUstanovku() {
+  const root = path.resolve(path.dirname(process.execPath), '..')
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(root, '.ally-client.json'), 'utf8'))
+    if (cfg.schema !== 1) return null
+    for (const name of ['app', 'most', 'programma']) {
+      if (!fs.statSync(path.join(root, name)).isDirectory()) return null
+    }
+    return root
+  } catch { return null }
+}
+const USTANOVKA = naytiUstanovku()
+
+// Состояние обновления одно на окно: доступен ли новый выпуск и не идёт ли установка.
+let updateState = { available: false, version: null, checkedAt: 0, installing: false }
+let checking = null
+function poslatObnovlenie() {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send('ally-update:state', updateState)
+  }
+}
+function proveritObnovlenie() {
+  if (!USTANOVKA) return Promise.resolve(updateState)
+  if (checking) return checking
+  checking = checkUpdate(app.getVersion()).then(found => {
+    updateState = { available: Boolean(found), version: found ? found.version : null,
+      checkedAt: Date.now(), installing: false }
+    poslatObnovlenie()
+    return updateState
+  }).finally(() => { checking = null })
+  return checking
+}
+
 app.setName('AllY')
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 // Папка данных окна прежняя («Джинни»): тема, черновик и вход окна переживают переименование.
 // Вторая копия на этом же компьютере (проба клиентской на 8795) — свои данные и своя группа на панели задач,
 // иначе замок одного окна погасит её как повторный запуск первой.
-app.setPath('userData', path.join(app.getPath('appData'), PORT === 8794 ? 'Джинни' : `Джинни-${PORT}`))
+let appData
+try { appData = app.getPath('appData') }
+catch {
+  appData = path.join(clientRuntime.root, '.ally-data', 'appdata')
+  require('node:fs').mkdirSync(appData, { recursive: true })
+  app.setPath('appData', appData)
+}
+app.setPath('userData', path.join(appData, PORT === 8794 ? 'Джинни' : `Джинни-${PORT}`))
 app.setAppUserModelId(PORT === 8794 ? 'AllY.Dzhinni.Okno' : `AllY.Dzhinni.Okno.${PORT}`)
 
 // второе окно не плодим: повторный запуск поднимает первое
@@ -43,21 +87,7 @@ function oshibkaStarta(error) {
   app.quit()
 }
 
-function mostZhiv(sekund = 60) {
-  const konec = Date.now() + sekund * 1000
-  return new Promise((resolve) => {
-    const proba = () => {
-      const s = net.connect(PORT, '127.0.0.1')
-      s.once('connect', () => { s.destroy(); resolve(true) })
-      s.once('error', () => {
-        s.destroy()
-        if (Date.now() > konec) resolve(false)
-        else setTimeout(proba, 500)
-      })
-    }
-    proba()
-  })
-}
+function mostZhiv(seconds) { return clientRuntime.waitForBridge(seconds) }
 
 function svoya(url) {
   try { return new URL(url).origin === ADRES } catch { return false }
@@ -95,10 +125,14 @@ function sozdatOkno() {
     minHeight: 560,
     show: false,
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false },
+    webPreferences: {
+      contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: false,
+      // Кнопка «Обновить AllY» спрашивает у программы, доступна ли установка из GitHub.
+      preload: path.join(__dirname, 'update-preload.cjs'),
+    },
   })
   okno.setMenu(null)
-  startup.present(okno).then(() => sled('заставка закрыта, окно показано'))
+  startup.present(okno).then(() => { sled('заставка закрыта, окно показано'); clientRuntime.markReady() })
     .catch(error => { sled('present ошибка: ' + (error?.message || error)); oshibkaStarta(error) })
   okno.webContents.on('did-finish-load', () => sled('страница загружена'))
   okno.webContents.on('did-fail-load', (e, code, opis, url, main) => { if (main) sled('страница не загрузилась: ' + code + ' ' + opis) })
@@ -112,7 +146,7 @@ function sozdatOkno() {
   // мост перезапустили — страница отвалилась: ждём и подгружаем снова
   okno.webContents.on('did-fail-load', async (e, kod, opis, url, glavnyj) => {
     if (!glavnyj) return
-    if (await mostZhiv(30)) okno.loadURL(ADRES)
+    if (await mostZhiv(30).catch(() => false)) okno.loadURL(ADRES)
   })
   okno.loadURL(ADRES)
   storozh(okno)
@@ -196,14 +230,33 @@ function podnyatMost() { clientRuntime.start() }
 app.whenReady().then(async () => {
   sled('whenReady, порт ' + PORT)
   razresheniya()
+  // Окно всегда спрашивает, доступна ли установка, — так кнопка не появляется
+  // там, где программу запустили из исходников.
+  ipcMain.handle('ally-update:available', () => Boolean(USTANOVKA))
+  ipcMain.handle('ally-update:state', () => updateState)
+  ipcMain.handle('ally-update:check', () => proveritObnovlenie())
+  if (USTANOVKA) {
+    const ustanovit = createClientUpdater({
+      root: USTANOVKA, port: PORT, current: app.getVersion(), app, getWindow: () => okno,
+    })
+    ipcMain.handle('ally-update:install', async event => {
+      updateState = { ...updateState, installing: true }
+      poslatObnovlenie()
+      const result = await ustanovit(event)
+      updateState = { ...updateState, installing: false }
+      poslatObnovlenie()
+      return result
+    })
+    sled('обновление из GitHub включено: ' + USTANOVKA)
+  } else sled('обновление из GitHub недоступно: папка установки не найдена')
   startup = createStartup(ZNACHOK)
   try {
     await startup.ready
     sled('заставка готова')
-    let zhiv = await mostZhiv(1)
-    if (!zhiv) { podnyatMost(); zhiv = await mostZhiv(60) }
+    podnyatMost()
+    const zhiv = await mostZhiv(60)
     sled('мост ' + (zhiv ? 'отвечает' : 'не отвечает'))
-    if (!zhiv) throw new Error('Мост Джинни не поднялся за минуту.')
+    if (!zhiv) throw new Error('Не запустился локальный мост AllY. Запусти установку ещё раз. Для диагностики открой .ally-data/server.err.log в папке установки.')
     const stranica = await startup.waitForPage(ADRES)
     sled('страница ' + (stranica ? 'отвечает' : 'не отвечает'))
     if (!stranica) {
@@ -211,10 +264,14 @@ app.whenReady().then(async () => {
     }
     sled('создаю окно')
     sozdatOkno()
+    // Значок обновления: проверяем при старте и раз в шесть часов, без загрузки пакета.
+    void proveritObnovlenie()
+    setInterval(() => { if (okno && !okno.isDestroyed()) void proveritObnovlenie() }, 6 * 3600e3).unref?.()
   } catch (error) {
     sled('ошибка старта: ' + (error?.message || error))
     oshibkaStarta(error)
   }
 }).catch(oshibkaStarta)
 
+app.once('will-quit', () => clientRuntime.stop())
 app.on('window-all-closed', () => app.quit())

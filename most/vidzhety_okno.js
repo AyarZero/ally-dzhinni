@@ -35,6 +35,7 @@ $('#eStr').onclick=()=>dlg('Новая страница','[Новая стран
 const tabs=$('.tabs'),orderKey='ally-tab-order-v1',tabKey=el=>el.dataset.v||el.id;
 const addTab=document.createElement('button');addTab.type='button';addTab.id='addPageTab';addTab.className='tab';addTab.textContent='+';addTab.title='Создать страницу';addTab.setAttribute('aria-label','Создать страницу');addTab.onclick=()=>$('#eStr').click();tabs.append(addTab);
 const tabList=()=>[...tabs.querySelectorAll('.tab')].filter(t=>t!==addTab&&tabKey(t));
+const defaultTabOrder=tabList().map(tabKey);
 const visibleTabList=()=>tabList().filter(t=>!t.hidden&&(typeof getComputedStyle==='undefined'||getComputedStyle(t).display!=='none'));
 const canDragTabs=()=>document.body.classList.contains('edit')&&visibleTabList().length>1;
 const saveTabOrder=()=>{try{localStorage.setItem(orderKey,JSON.stringify(tabList().map(tabKey)))}catch{}};
@@ -42,24 +43,93 @@ function syncTabDrag(){
  const allow=canDragTabs();
  for(const t of tabList()){
   if(t.dataset.baseTitle===undefined)t.dataset.baseTitle=t.title||'';
-  t.draggable=allow;
+  t.draggable=false;t.dataset.tabDrag=allow?'1':'0';
   if(allow){t.setAttribute('aria-keyshortcuts','Alt+Shift+ArrowLeft Alt+Shift+ArrowRight');t.title=(t.dataset.baseTitle?t.dataset.baseTitle+'. ':'')+'Перетащи для перемещения; Alt+Shift+←/→'}
   else{t.removeAttribute('aria-keyshortcuts');t.title=t.dataset.baseTitle}
  }
 }
 function restoreTabOrder(){
+ if(ptrDrag?.active)return;
  let saved=[];try{const value=JSON.parse(localStorage.getItem(orderKey)||'[]');if(Array.isArray(value))saved=value.filter(x=>typeof x==='string')}catch{}
  const list=tabList(),rank=new Map(saved.map((id,i)=>[id,i]));list.sort((a,b)=>(rank.get(tabKey(a))??1e6)-(rank.get(tabKey(b))??1e6));
  const actual=[...tabs.children],wanted=[...list,addTab];if(actual.length!==wanted.length||actual.some((el,i)=>el!==wanted[i]))for(const t of wanted)tabs.append(t);
  syncTabDrag();
 }
-let dragging=null,suppressClickUntil=0;
-tabs.addEventListener('dragstart',e=>{if(!canDragTabs()){e.preventDefault();return}const t=e.target.closest('.tab');if(!t||t===addTab)return;dragging=t;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',tabKey(t));t.style.opacity='.45'});
-tabs.addEventListener('dragover',e=>{if(dragging&&canDragTabs()){e.preventDefault();e.dataTransfer.dropEffect='move'}});
-tabs.addEventListener('drop',e=>{if(!dragging||!canDragTabs())return;e.preventDefault();const target=e.target.closest('.tab');if(target&&target!==dragging){const r=target.getBoundingClientRect();tabs.insertBefore(dragging,target===addTab||e.clientX<r.x+r.width/2?target:target.nextSibling);saveTabOrder()}suppressClickUntil=Date.now()+250});
-tabs.addEventListener('dragend',()=>{if(dragging)dragging.style.opacity='';dragging=null});
+let suppressClickUntil=0,ptrDrag=null;
+const clearTabMarks=()=>{tabs.querySelectorAll('.tab-dragging').forEach(el=>el.classList.remove('tab-dragging'));document.querySelectorAll('.tab-drag-ghost').forEach(el=>el.remove());document.body.classList.remove('tab-reordering')};
+function moveTab(tab,before){
+ const animate=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const neighbors=animate?visibleTabList().filter(item=>item!==tab):[];
+ const positions=neighbors.map(item=>item.getBoundingClientRect().left);
+ tabs.insertBefore(tab,before);
+ neighbors.forEach((item,i)=>{
+  item.getAnimations().filter(animation=>animation.id==='tab-reorder').forEach(animation=>animation.cancel());
+  const dx=positions[i]-item.getBoundingClientRect().left;
+  if(Math.abs(dx)>0.5){const animation=item.animate([{translate:dx+'px 0'},{translate:'0 0'}],{duration:160,easing:'ease-out'});animation.id='tab-reorder'}
+ });
+}
+tabs.addEventListener('pointerdown',e=>{
+ if(e.button!==0||ptrDrag||!canDragTabs())return;
+ const t=e.target.closest('.tab');if(!t||t===addTab)return;
+ e.preventDefault();
+ const rect=t.getBoundingClientRect();
+ const state={startX:e.clientX,offsetX:e.clientX-rect.left,top:rect.top,next:t.nextSibling,active:false,ghost:null,holdTimer:null};
+ ptrDrag=state;
+ const activate=cx=>{
+  if(state.active||ptrDrag!==state)return;
+  state.active=true;clearTabMarks();t.classList.add('tab-dragging');document.body.classList.add('tab-reordering');
+  const ghost=document.createElement('div');
+  ghost.className='tab-drag-ghost'+(t.classList.contains('on')?' on':'');
+  ghost.textContent=t.textContent;
+  ghost.style.width=rect.width+'px';ghost.style.height=rect.height+'px';
+  ghost.style.left=(cx-state.offsetX)+'px';ghost.style.top=state.top+'px';
+  document.body.append(ghost);state.ghost=ghost;
+ };
+ state.holdTimer=setTimeout(()=>activate(state.startX),140);
+ const onMove=ev=>{
+  if(ptrDrag!==state||ev.pointerId!==e.pointerId)return;
+  if(!state.active){
+   if(Math.abs(ev.clientX-state.startX)<3)return;
+   clearTimeout(state.holdTimer);activate(ev.clientX);
+  }
+  state.ghost.style.left=(ev.clientX-state.offsetX)+'px';
+  const vis=visibleTabList(),curIdx=vis.indexOf(t);if(curIdx<0)return;
+  for(let i=0;i<vis.length;i++){
+   const item=vis[i];if(item===t)continue;
+   const rect=item.getBoundingClientRect();
+   const left=rect.left-(parseFloat(getComputedStyle(item).translate)||0);
+   const width=rect.width;
+   if(ev.clientX>=left-4&&ev.clientX<=left+width+4){
+    if(i<curIdx&&ev.clientX<left+width/2){moveTab(t,item);return}
+    if(i>curIdx&&ev.clientX>left+width/2){moveTab(t,item.nextSibling);return}
+   }
+  }
+  if(curIdx>0&&ev.clientX<tabs.getBoundingClientRect().left)moveTab(t,vis[0]);
+  else if(curIdx<vis.length-1&&ev.clientX>tabs.getBoundingClientRect().right)moveTab(t,vis.at(-1).nextSibling);
+ };
+ const onUp=ev=>{
+  if(ev.pointerId!==e.pointerId)return;
+  clearTimeout(state.holdTimer);
+  window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);window.removeEventListener('pointercancel',onUp);
+  if(ptrDrag!==state)return;
+  ptrDrag=null;clearTabMarks();
+  if(state.active){
+   suppressClickUntil=Date.now()+350;
+   if(ev.type==='pointercancel')moveTab(t,state.next?.parentNode===tabs?state.next:addTab);
+   else saveTabOrder();
+  }
+ };
+ window.addEventListener('pointermove',onMove);window.addEventListener('pointerup',onUp);window.addEventListener('pointercancel',onUp);
+});
 tabs.addEventListener('click',e=>{if(Date.now()<suppressClickUntil){e.stopImmediatePropagation();e.preventDefault()}},true);
 tabs.addEventListener('keydown',e=>{if(!canDragTabs()||!e.altKey||!e.shiftKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;const t=e.target.closest('.tab'),list=tabList(),i=list.indexOf(t),j=i+(e.key==='ArrowLeft'?-1:1);if(i<0||j<0||j>=list.length)return;e.preventDefault();tabs.insertBefore(t,e.key==='ArrowLeft'?list[j]:list[j].nextSibling);saveTabOrder();t.focus()});
+document.getElementById('eReset')?.addEventListener('click',()=>{
+ try{localStorage.removeItem(orderKey)}catch{}
+ const list=tabList(),rank=new Map(defaultTabOrder.map((id,i)=>[id,i]));
+ list.sort((a,b)=>(rank.get(tabKey(a))??1e6)-(rank.get(tabKey(b))??1e6));
+ for(const t of [...list,addTab])tabs.append(t);
+ syncTabDrag();
+});
 let orderScheduled=false;new MutationObserver(()=>{if(orderScheduled)return;orderScheduled=true;queueMicrotask(()=>{orderScheduled=false;restoreTabOrder()})}).observe(tabs,{childList:true});
 new MutationObserver(syncTabDrag).observe(document.body,{attributes:true,attributeFilter:['class']});
 restoreTabOrder();
@@ -140,6 +210,5 @@ es.addEventListener('vidzhet-dannye',e=>otdat(JSON.parse(e.data).imya));
 // внутренние данные (задачи, ресурс, ход) меняются в окне — раз в 30 с отдаём их виджетам, которые их просили
 setInterval(()=>{if(document.hidden||!document.hasFocus())return;for(const k in VID)if((VID[k].m.istochniki||[]).some(s=>s.vnutr))otdat(k)},30000);
 const _setEdit=setEdit;setEdit=function(on){_setEdit(on);if(on)izmKnopki()};
-$('#bEdit').onclick=()=>setEdit(!edit);$('#eDone').onclick=()=>setEdit(false);
 izmKnopki();zagruzit();
 })();

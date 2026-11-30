@@ -8,20 +8,37 @@ export function resetTime(at) {
 }
 
 export function quotaNotice(rows) {
-  const lines = rows.map(({ executor, until }) => `${nameOf(executor)} — ${Number.isFinite(until)
-    ? 'лимит обновится ' + resetTime(until) : 'время обновления лимита пока неизвестно'}.`)
+  const lines = rows.map(({ executor, until, windows }) => executor === 'codex'
+    ? `Codex\n${codexResetTimes(windows)}`
+    : `${nameOf(executor)} — ${Number.isFinite(until)
+      ? 'лимит обновится ' + resetTime(until) : 'время обновления лимита пока неизвестно'}.`)
   return 'Лимиты исчерпаны.\n\n' + lines.join('\n') +
     '\n\nМожешь писать дальше: сообщения остаются в очереди на компьютере. После обновления лимита прочитаю накопленное и продолжу.'
 }
 
-export function interruptedNotice({ executor, message = '', failure, sameSession = false }) {
+function codexResetTimes(windows = []) {
+  return [['primary', 'Пятичасовой лимит'], ['secondary', 'Недельный лимит']]
+    .map(([id, name]) => {
+      const at = windows.find(window => window.id === id)?.resetAt
+      return `${name} — ${Number.isFinite(at) ? 'сброс ' + resetTime(at) : 'время сброса пока неизвестно'}.`
+    }).join('\n')
+}
+
+export const isCodexQuotaMessage = message => /you[’']ve hit your usage limit/i.test(message)
+
+export function interruptedNotice({ executor, message = '', failure, sameSession = false, quotaWindows }) {
   // Codex can send an English quota error before the metadata refresh catches up.
   // Translate its presentation without promoting this text into a quota observation.
-  if (failure?.kind === 'quota_exhausted' || /you[’']ve hit your usage limit/i.test(message)) {
+  if (failure?.kind === 'quota_exhausted' || executor === 'codex' && isCodexQuotaMessage(message)) {
     return `Лимит ${nameOf(executor)} исчерпан.\n\n` +
-      (Number.isFinite(failure?.resetAt) ? 'Обновится ' + resetTime(failure.resetAt) + '.'
+      (executor === 'codex' ? codexResetTimes(quotaWindows)
+        : Number.isFinite(failure?.resetAt) ? 'Обновится ' + resetTime(failure.resetAt) + '.'
         : 'Время обновления уточняется.') +
       '\n\nХод остановлен. Перед продолжением сверю, что успела выполнить, чтобы не повторить сделанное.'
+  }
+  if (failure?.kind === 'rate_limited') {
+    return `${nameOf(executor)} временно ограничил скорость запросов (429).\n\n` +
+      'Короткая пауза на стороне провайдера; перед продолжением сверю, что успела выполнить.'
   }
   const reason = /не ответил вовремя|без единого события/i.test(message)
     ? 'Слишком долго не было ответа от нейросети.'

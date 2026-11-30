@@ -4,6 +4,12 @@ import { tmpdir, homedir } from 'node:os'
 import { join } from 'node:path'
 
 export const DSH_MODELS = ['deepseek-flash', 'deepseek-v4-pro']
+let dynamicDshModels = []
+export function setDshModels(models) {
+  dynamicDshModels = Array.isArray(models)
+    ? models.filter(m => typeof m === 'string' && /^deepseek-[A-Za-z0-9._-]+$/.test(m))
+    : []
+}
 export function profileModel(env = process.env) {
   if (env.DZHINNI_DSH_MODEL) return env.DZHINNI_DSH_MODEL
   const home = env.DSH_HOME || join(env.USERPROFILE || homedir(), '.dsh')
@@ -18,7 +24,9 @@ export function profileModel(env = process.env) {
 }
 export function modelOverlay(model, env = process.env) {
   const selected = model || profileModel(env)
-  if (!DSH_MODELS.includes(selected)) throw new Error('DeepSeek: модель профиля не определена или не поддерживается: ' + selected)
+  if (!DSH_MODELS.includes(selected) && !dynamicDshModels.includes(selected)) {
+    throw new Error('DeepSeek: модель профиля не определена или не поддерживается: ' + selected)
+  }
   const directory = mkdtempSync(join(tmpdir(), 'dzhinni-dsh-model-'))
   const file = join(directory, 'model.json')
   writeFileSync(file, JSON.stringify([{ id: 'agent-default-model', config: {

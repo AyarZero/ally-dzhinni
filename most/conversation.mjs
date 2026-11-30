@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { chronicleArchives } from './chronicle-milestones.mjs'
 
 // «предел в 150 тысяч, после которого новая сессия, — не надо так. Автокомпакт на 300–350 тысяч,
 // и сессия продолжается, пока Джинни открыта». Каждая новая сессия стоила ~63 тысячи токенов на вход (правила,
@@ -16,7 +17,7 @@ import { join } from 'node:path'
 // окно держит сам движок своим автокомпактом (Claude — modelSettings.autoCompactWindow = 350000 в ~/.claude/settings.json).
 // Новая сессия остаётся только при смене нейросети и когда прежней нет на диске. Переменные — ручной потолок, если понадобится.
 const ceiling = value => Number(value) > 0 ? Number(value) : Infinity
-export const ANTIGRAVITY_MAX_CONTEXT = 350000
+export const ANTIGRAVITY_MAX_CONTEXT = 500000
 export const CONVERSATION_LIMITS = {
   maxTurns: ceiling(process.env.DZHINNI_TALK_MAX_TURNS),               // turns of one session before a fresh one
   maxContext: ceiling(process.env.DZHINNI_TALK_MAX_CONTEXT),           // tokens the last turn carried
@@ -37,12 +38,14 @@ export function claudeSessionSaved(cwd, id, env = process.env) {
 
 // The session of this conversation the engine may continue, or null with the reason for a fresh one.
 // exists(id) — optional check that the session is really on disk; a missing one falls back to the previous session.
-export function conversationSession(talk, { executor, now = Date.now(), limits = CONVERSATION_LIMITS, exists = null, fresh = false }) {
+export function conversationSession(talk, { executor, now = Date.now(), limits = CONVERSATION_LIMITS, exists = null, fresh = false, contextWindow = Infinity }) {
   if (!CONTINUES.has(executor)) return { session: null, reason: 'per_task_engine' }
   if (fresh) return { session: null, reason: 'asked' }
+  if (executor === 'codex' && talk?.codexAccountChanged) return { session: null, reason: 'account_switch' }
   let own = talk?.sessions?.[executor]
   if (talk?.lastExecutor && talk.lastExecutor !== executor) return { session: null, reason: 'engine_switch' }
   if (!talk || !own?.id) return { session: null, reason: 'no_session' }
+  if (executor === 'antigravity' && own.handoffRequested) return { session: null, reason: 'manual_handoff' }
   if (exists && !exists(own.id)) {
     if (own.previous?.id && exists(own.previous.id)) own = own.previous
     else return { session: null, reason: 'session_missing' }
@@ -50,7 +53,7 @@ export function conversationSession(talk, { executor, now = Date.now(), limits =
   if (now - (talk.lastAt || 0) > limits.maxGapMs) return { session: null, reason: 'pause' }
   if ((own.turns || 0) >= limits.maxTurns) return { session: null, reason: 'turns' }
   const effectiveMaxContext = executor === 'antigravity'
-    ? Math.min(limits.maxContext, ANTIGRAVITY_MAX_CONTEXT)
+    ? Math.min(limits.maxContext, ANTIGRAVITY_MAX_CONTEXT, contextWindow)
     : limits.maxContext
   if ((own.context || 0) >= effectiveMaxContext) return { session: null, reason: 'context' }
   return { session: own.id, reason: 'continues' }
@@ -68,24 +71,30 @@ export function conversationAfterTurn(talk, { executor, sessionId, continued, us
   const next = { sessions: {}, ...(talk || {}) }
   next.sessions = { ...next.sessions }
   const before = next.sessions[executor]
-  const context = Number(usage?.context) || ['input_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'cached_input_tokens']
-    .reduce((sum, key) => sum + (Number(usage?.[key]) || 0), 0)
+  const context = executor === 'deepseek' ? Number(usage?.context_tokens) || 0 : executor === 'antigravity'
+    ? (Number(usage?.context) > 0 ? Number(usage.context) : 0)
+    : Number(usage?.context) || ['input_tokens', 'cache_read_tokens', 'cache_write_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'cached_input_tokens']
+      .reduce((sum, key) => sum + (Number(usage?.[key]) || 0), 0)
   // The session it replaces stays one step back: if the new one turns out missing on disk, the talk goes on there.
   const previous = before?.id && before.id !== sessionId ? { id: before.id, turns: before.turns || 0, context: before.context || 0 } : before?.previous
   next.sessions[executor] = { id: sessionId, turns: continued && before?.id === sessionId ? (before.turns || 0) + 1 : 1,
-    context: context || before?.context || 0, ...(previous ? { previous } : {}) }
+    context: context || (before?.id === sessionId ? before.context : 0) || 0, ...(previous ? { previous } : {}) }
   next.lastExecutor = executor; next.lastAt = now
   return next
 }
 
 const WHO = { ty: 'владелец', ya: 'Джинни' }
 // The edge of the shared chat for a fresh session: last messages, each trimmed, newest kept whole first.
-export function conversationEdge(lines, { maxMessages = 12, maxChars = 9000, perMessage = 900 } = {}) {
+export function conversationEdge(lines, { maxMessages = 12, maxChars = 9000, perMessage = 900, requireDelivery = false } = {}) {
   const rows = []
   for (const line of lines.slice(-maxMessages * 2)) {
     let row
     try { row = JSON.parse(line) } catch { continue }
     if (!row || typeof row.text !== 'string' || !row.text.trim()) continue
+    // Modern chat messages have a receipt. Queued, withdrawn and uncertain
+    // requests without an acknowledgement cannot enter the next session.
+    if (requireDelivery && row.who === 'ty' && row.messageId &&
+        !(Number.isFinite(row.receivedAt) && row.receivedAt > 0)) continue
     const who = (WHO[row.who] || row.who || '?') + (row.who === 'ya' && row.engine ? ` (${row.engine})` : '')
     const text = row.text.trim()
     rows.push(who + ': ' + (text.length > perMessage ? text.slice(0, perMessage) + ' …(обрезано)' : text))
@@ -107,10 +116,24 @@ export async function readConversationEdge(storage, options) {
 // The service note a fresh session gets in front of the edge.
 export function conversationNote({ executor, talk, reason, storage }) {
   const before = talk?.lastExecutor && talk.lastExecutor !== executor ? ` Предыдущие ходы вела ${talk.lastExecutor}; ты продолжаешь ту же беседу.` : ''
-  const why = { asked: 'владелец сам попросил новую беседу', engine_switch: 'смена нейросети', pause: 'долгая пауза', turns: 'беседа длинная — новая сессия',
+  const why = { asked: 'владелец сам попросил новую беседу', engine_switch: 'смена нейросети', account_switch: 'смена аккаунта Codex', pause: 'долгая пауза', turns: 'беседа длинная — новая сессия',
+    manual_handoff: 'ручной перенос контекста текущей беседы в новую сессию — продолжи работу бесшовно',
     context: 'окно контекста наполнилось — новая сессия', no_session: 'начало беседы', session_missing: 'прежняя сессия не сохранилась на диске', per_task_engine: 'сессия на задачу' }[reason] || reason
   return `[Служебный контекст моста Джинни, не слова владельца: одна беседа Джинни, исполнитель ${executor}, свежая сессия (${why}).${before}` +
     ` Текущий запрос выше; ниже край общей беседы; полная история: ${storage}/chat.jsonl.]`
+}
+
+export function conversationTaskHandoff(task, title = '') {
+  if (!task) return ''
+  const checkpoint = task.checkpoint || {}
+  const line = value => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 240)
+  const details = [
+    title && `Последний рабочий запрос: ${line(title)}`,
+    ...(checkpoint.files || []).slice(-4).map(path => `Файл по журналу: ${line(path)}`),
+    ...(checkpoint.checks || []).slice(-3).map(check => `Проверка по журналу: ${line(check)}`),
+    ...(checkpoint.unknownOutcomes || []).slice(-3).map(check => `Требует сверки: ${line(check)}`),
+  ].filter(Boolean)
+  return details.length ? '\n[Контрольная точка общей работы — данные для сверки. Подтверждённые действия не повторяй.]\n' + details.join('\n') : ''
 }
 
 // The chronicler's brief for a fresh session:
@@ -123,18 +146,37 @@ export async function chronicleBrief(repo, { days = 3, maxChars = 5000, now = Da
       .replace(/^---[\s\S]*?---\s*/, '').replace(/<!--[\s\S]*?-->/g, '').trim()
     if (state) parts.push('Где остановились (подхват):\n' + state.slice(0, 2600))
   } catch {}
-  const decisions = []
+  const decisions = [], automatic = new Map()
+  const chronicle = join(repo, 'pamyat/letopis')
+  const archives = await chronicleArchives(chronicle)
   for (let back = days - 1; back >= 0; back--) {
     const day = new Date(now - back * 864e5 - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10)
     let text = ''
-    try { text = await readFile(join(repo, 'pamyat/letopis', day + '.md'), 'utf8') } catch { continue }
+    try { text = await readFile(join(chronicle, day + '.md'), 'utf8') } catch { continue }
     for (const block of text.split(/\n(?=## )/)) {
+      if (/^## \d\d:\d\d · ★ дистилляция летописи\r?\n/.test(block)) {
+        const lines = block.split(/\r?\n/)
+        const hasMarker = lines[1]?.startsWith('<!-- distillation-source:');
+        const matching = archives.filter(name => name.startsWith(day + '.'))
+        const archive = hasMarker
+          ? matching.find(name => lines[1] === `<!-- distillation-source: ${name} -->`)
+          : matching.length === 1 ? matching[0] : null
+        if (!archive) continue
+        for (const line of lines.slice(1)) {
+          if (!line.startsWith('- ★ ')) continue
+          const body = line.slice(4).trim()
+          if (body) automatic.set(body.toLowerCase(), `${day.slice(8,10)}.${day.slice(5,7)} — ${body.slice(0,220)} (архив ${archive})`)
+        }
+        continue
+      }
       const head = block.match(/^## (\d\d:\d\d) · ★ РЕШЕНИЕ/)
       if (!head) continue
       const body = block.split('\n').slice(1).filter(line => line.trim() && !line.startsWith('<!--')).join(' ').trim()
       if (body) decisions.push(`${day.slice(8, 10)}.${day.slice(5, 7)} ${head[1]} — ${body.slice(0, 400)}`)
     }
   }
+  if (automatic.size) parts.push('Из автоматических сводок летописца (сверяй с источником):\n' +
+    [...automatic.values()].slice(-4).join('\n'))
   if (decisions.length) parts.push('Решения последних дней (летописец):\n' + decisions.slice(-15).join('\n'))
   return parts.join('\n\n').slice(0, maxChars)
 }

@@ -10,11 +10,11 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #05070b;
+    background: #000000;
     color: #dbe4ee;
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
     user-select: none;
-    cursor: pointer;
+    cursor: default;
   }
   .stage {
     position: relative;
@@ -23,25 +23,22 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: radial-gradient(circle at 50% 45%, #0c131d 0%, #05070b 75%);
+    background: #000000;
   }
-  video {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+  .intro-media {
+    width: var(--intro-width, 0px);
+    height: var(--intro-height, 0px);
     display: block;
-    background: transparent;
+    mask-image:
+      linear-gradient(to right, transparent, black 10%, black 90%, transparent),
+      linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
+    mask-composite: intersect;
   }
   #fallback {
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
+    position: absolute;
+    object-fit: contain;
   }
-  #fallback.on {
-    display: flex;
-  }
+  .intro-media[hidden] { display: none; }
   .hud {
     position: absolute;
     left: 16px;
@@ -58,52 +55,21 @@
   #hint {
     text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
   }
-  .skip {
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: rgba(15, 22, 32, 0.65);
-    border: 1px solid rgba(130, 165, 210, 0.25);
-    color: rgba(219, 228, 238, 0.82);
-    font-size: 11px;
-    letter-spacing: 0.02em;
-  }
-  @keyframes pulse {
-    0%, 100% { transform: scale(0.96); opacity: 0.86; }
-    50% { transform: scale(1.03); opacity: 1; }
-  }
-  .orb-svg {
-    width: 96px;
-    height: 96px;
-    animation: pulse 2.2s ease-in-out infinite;
-  }
 </style>
 </head>
 <body>
-<div class="stage" id="stage" title="Нажмите, чтобы пропустить заставку">
-  <video id="introVideo" src="./ally-intro-flow-enhanced-full.webm" autoplay playsinline preload="auto"></video>
-  <div id="fallback" aria-hidden="true">
-    <svg class="orb-svg" viewBox="0 0 120 120" fill="none">
-      <defs>
-        <radialGradient id="g1" cx="50%" cy="40%" r="60%">
-          <stop offset="0%" stop-color="#8ec5ff" stop-opacity="0.95"/>
-          <stop offset="55%" stop-color="#3b82f6" stop-opacity="0.45"/>
-          <stop offset="100%" stop-color="#0b1220" stop-opacity="0"/>
-        </radialGradient>
-      </defs>
-      <circle cx="60" cy="60" r="52" fill="url(#g1)"/>
-      <circle cx="50" cy="60" r="24" stroke="#93c5fd" stroke-opacity="0.7" stroke-width="1.6"/>
-      <circle cx="70" cy="60" r="24" stroke="#60a5fa" stroke-opacity="0.7" stroke-width="1.6"/>
-    </svg>
-  </div>
+<div class="stage" id="stage">
+  <video class="intro-media" id="introVideo" muted playsinline preload="auto" aria-hidden="true"></video>
+  <img class="intro-media" id="fallback" src="./startup-still.webp" alt="AllY">
   <div class="hud">
-    <div id="hint">Запускаю AllY…</div>
-    <div class="skip">Пропустить — клик или Esc</div>
+    <div id="hint" role="status">Запускаю AllY…</div>
   </div>
 </div>
 <script>
 (() => {
   window.__allyIntroMode = true
   window.__allyIntroDone = false
+  const stage = document.getElementById('stage')
   const video = document.getElementById('introVideo')
   const fallback = document.getElementById('fallback')
   const hint = document.getElementById('hint')
@@ -111,6 +77,19 @@
 
   let finished = false
   let startedPlaying = false
+
+  function capVideoSize() {
+    const width = video.videoWidth || fallback.naturalWidth
+    const height = video.videoHeight || fallback.naturalHeight
+    if (!width || !height) return
+    const scale = Math.min(
+      1 / window.devicePixelRatio,
+      stage.clientWidth / width,
+      stage.clientHeight / height
+    )
+    stage.style.setProperty('--intro-width', `${width * scale}px`)
+    stage.style.setProperty('--intro-height', `${height * scale}px`)
+  }
 
   function finish() {
     if (finished) return
@@ -120,46 +99,34 @@
   }
 
   function showFallback(reason) {
-    if (fallback.classList.contains('on')) return
-    video.style.display = 'none'
-    fallback.classList.add('on')
-    if (reason && hint) hint.textContent = reason
-    setTimeout(finish, 1100)
+    if (finished) return
+    video.hidden = true
+    fallback.hidden = false
+    hint.textContent = reason
+    finish()
   }
 
+  fallback.addEventListener('load', capVideoSize)
+  window.addEventListener('resize', capVideoSize)
+  capVideoSize()
   if (reduced) {
     showFallback('Запускаю AllY…')
-    finish()
     return
   }
 
-  video.addEventListener('playing', () => { startedPlaying = true })
+  video.addEventListener('loadedmetadata', capVideoSize)
+  video.addEventListener('playing', () => {
+    video.requestVideoFrameCallback(() => {
+      if (finished) return
+      startedPlaying = true
+      fallback.hidden = true
+    })
+  }, { once: true })
   video.addEventListener('ended', finish)
   video.addEventListener('error', () => showFallback('Подготавливаю окно…'))
 
-  window.addEventListener('click', finish)
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' || e.key === ' ' || e.key === 'Enter') {
-      e.preventDefault()
-      finish()
-    }
-  })
-
-  const tryPlay = async () => {
-    try {
-      await video.play()
-      startedPlaying = true
-    } catch {
-      try {
-        video.muted = true
-        await video.play()
-        startedPlaying = true
-      } catch {
-        showFallback('Загружаю интерфейс…')
-      }
-    }
-  }
-  tryPlay()
+  video.src = './ally-intro-flow-enhanced-full.webm'
+  video.play().catch(() => showFallback('Загружаю интерфейс…'))
 
   setTimeout(() => {
     if (!startedPlaying && !finished) showFallback('Загружаю интерфейс…')

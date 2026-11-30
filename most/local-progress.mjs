@@ -41,7 +41,8 @@ export function localProgress({ core, ticket, now = Date.now, everyMs = 5000 }) 
     if (batch.length >= 20) flushBatch()
   }
   // сеть и поиск инструментов файлов не пишут — их падение не делает ход «неподтверждённым»
-  const READ_TOOLS = ['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch', 'ToolSearch']
+  const READ_TOOLS = ['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch', 'ToolSearch',
+    'read_file', 'search_web', 'update_steps', 'manage_task', 'manage_subagents', 'ask_question', 'exit_plan_mode', 'define_subagent']
   const EDIT_NOOP = 'Error: Edit tool parameter validation failed: No changes to make: old_string and new_string are exactly the same.'
   // A PreToolUse refusal returns its reason instead of running the command.
   const HOOK_DENIAL = /Сторож команд:|Blocking hook failure|blocked by (?:a )?hook|PreToolUse[^\n]*(?:denied|blocked)|^PreToolUse:\w+ hook error/i
@@ -63,10 +64,11 @@ export function localProgress({ core, ticket, now = Date.now, everyMs = 5000 }) 
   function noEffect(name, command, text) {
     if (READ_TOOLS.includes(name)) return 'read'
     if (name === 'Edit' && text.trim() === EDIT_NOOP) return 'edit-noop'
+    if (['edit_file', 'write_file'].includes(name) && /permission denied|not found|does not exist|not matched|no changes|already exists/i.test(text)) return 'edit-noop'
     // A PreToolUse denial means the tool never ran — for PowerShell, Agent, Monitor as for Bash (
     // denials of non-Bash tools left turns «uncertain», and the conversation lost its session).
     if (HOOK_DENIAL.test(text)) return 'hook-denied'
-    if (!['Bash', 'PowerShell'].includes(name) || typeof command !== 'string' || !command.trim()) return null
+    if (!['Bash', 'PowerShell', 'run_command'].includes(name) || typeof command !== 'string' || !command.trim()) return null
     if (WRITE_MARKS.test(command) || WRITE_GIT.test(command)) return null
     const segments = command.split(/\s*(?:&&|\|\||;|\n)\s*/).filter(Boolean)
     if (segments.every(segment => READ_COMMAND.test(segment))) {
@@ -112,6 +114,26 @@ export function localProgress({ core, ticket, now = Date.now, everyMs = 5000 }) 
           const kind = block.is_error === true ? noEffect(entry.name, entry.command, text) : null
           if (kind) { pending.delete(id); checks.add(noEffectCheck(kind, entry.name, id)) }
           else receipt(id, entry.name, block.is_error === true)
+        }
+      }
+    }
+    if (ticket.executor === 'antigravity' && item?.id) {
+      if (value.type === 'item.started' && item.type === 'tool_call') {
+        pending.set(item.id, {
+          name: item.name || 'tool',
+          command: item.input?.CommandLine || item.input?.command,
+          path: item.input?.Path || item.input?.path
+        })
+      }
+      if (value.type === 'item.completed' && item.type === 'tool_result') {
+        const entry = pending.get(item.id) || { name: 'tool' }
+        const failed = item.status === 'failed'
+        const kind = failed ? noEffect(entry.name, entry.command, String(item.error || '')) : null
+        if (kind) { pending.delete(item.id); checks.add(noEffectCheck(kind, entry.name, item.id)) }
+        else if (failed) receipt(item.id, entry.name, true)
+        else {
+          receipt(item.id, entry.name, false)
+          if (['edit_file', 'write_file'].includes(entry.name) && typeof entry.path === 'string') files.add(entry.path)
         }
       }
     }

@@ -17,10 +17,13 @@ export function classifyTask(text = '') {
 // Existing chronicle is the only store. No independent transcript or metrics database.
 export function chronicleBridge({ root, start = spawn, engine = 'claude', onError = () => {} }) {
   let writes = Promise.resolve(), lastError = ''
+  const capture = process.env.ALLY_CLIENT === '1'
+    ? ['-B', join(root, 'most/client-chronicle.py'), root]
+    : ['-B', join(root, 'act/scripts/letopisec.py'), 'capture-event']
   function record(payload) {
     const data = { engine, occurred_at: new Date().toISOString(), ...payload }
     const next = writes.catch(() => {}).then(() => new Promise((resolve, reject) => {
-      const child = start('python', ['-B', join(root, 'act/scripts/letopisec.py'), 'capture-event'],
+      const child = start('python', capture,
         { cwd: root, windowsHide: true, shell: false, env: { ...process.env, ALLY_LETOPISEC_ROOT: root, PYTHONUTF8: '1' }, stdio: ['pipe', 'pipe', 'pipe'] })
       let out = '', err = ''
       const timer = setTimeout(() => { child.kill(); reject(new Error('Летописец не завершил запись за 15 секунд')) }, 15000)
@@ -46,6 +49,32 @@ export function chronicleBridge({ root, start = spawn, engine = 'claude', onErro
     catch (error) { lastError = error.message; onError(lastError); return { status: 'error', error: lastError } }
   }
   return { record, safeRecord, status: () => ({ error: lastError }), flush: () => writes.catch(() => {}) }
+}
+
+// Persist with the delivery receipt, then retry projection without rerunning a turn.
+export function chronicleOutbox({ pending, record, committed, persist, onError, now = Date.now }) {
+  let writing = null, retryAt = 0
+  function put(event) {
+    if (record) pending[event.message_id + ':' + event.event_type] = event
+  }
+  function flush() {
+    if (!record || writing || now() < retryAt) return writing
+    const batch = Object.entries(pending)
+    if (!batch.length) return null
+    writing = (async () => {
+      await committed()
+      for (const [key, event] of batch) {
+        await record(event)
+        if (pending[key] === event) delete pending[key]
+      }
+      await persist()
+    })().catch(error => {
+      retryAt = now() + 15000
+      onError(error)
+    }).finally(() => { writing = null })
+    return writing
+  }
+  return { put, flush, wait: () => writing }
 }
 
 export function usageOf(message) {

@@ -28,14 +28,19 @@ export function codexCommand(env = process.env) {
 }
 
 export function startCodex(args, options = {}) {
-  const [command, prefix] = codexCommand()
+  const [command, prefix] = codexCommand(options.env)
   return spawn(command, [...prefix, ...args], { windowsHide: true, ...options, shell: false })
 }
 
-export function codexExec({ prompt, cwd, thread, images = [], onEvent = () => {}, onChild = () => {}, timeout = null, readOnly = false, model, env }) {
+export function codexExec({ prompt, cwd, thread, images = [], onEvent = () => {}, onChild = () => {}, timeout = null, readOnly = false, sandboxMode = null, model, env }) {
+  const ALLOWED_SANDBOX = ['read-only', 'workspace-write', 'danger-full-access']
+  if (sandboxMode !== null && !ALLOWED_SANDBOX.includes(sandboxMode)) {
+    return Promise.reject(new Error('Codex: недопустимый режим песочницы'))
+  }
+  const effectiveSandbox = sandboxMode || (readOnly ? 'read-only' : 'danger-full-access')
   return new Promise((resolve, reject) => {
     const args = ['exec', ...(thread ? ['resume', thread] : []), '--json',
-      '-c', `sandbox_mode="${readOnly ? 'read-only' : 'danger-full-access'}"`, '-c', 'approval_policy="never"',
+      '-c', `sandbox_mode="${effectiveSandbox}"`, '-c', 'approval_policy="never"',
       '--skip-git-repo-check', ...(model ? ['--model', model] : []), ...images.flatMap(file => ['--image', file]), '-']
     let child
     try { child = startCodex(args, { cwd, ...(env && { env }) }) } catch (error) { reject(error); return }

@@ -9,7 +9,7 @@ const MOBILE_APK = process.env.DZHINNI_MOBILE_APK || 'D:/Cache/DzhinniMobile/rel
 
 // The QR page is public on purpose: the phone opens it before it has any session; the token stays in the fragment.
 const ASSETS = new Set(['/mobile', '/mobile/', '/mobile.css', '/mobile/qr', '/mobile/qr.js', '/znachok.png', '/mobile/app.apk']);
-const POSTS = new Set(['/say', '/upload', '/engine/settings', '/engine/stop', '/messages/expedite']);
+const POSTS = new Set(['/say', '/upload', '/engine/settings', '/engine/stop', '/messages/expedite', '/messages/cancel', '/api/neuro-team']);
 const CONTROL = new Set(['status', 'pair', 'revoke', 'origin']);
 const MB = 1024 * 1024;
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -34,7 +34,7 @@ function allowedGet(path) {
   // /fajl/<base64url пути> — файл, который Джинни приложила к ответу (📎); что можно отдать, решает мост (skachat.mjs)
   return ASSETS.has(path) || path === '/mobile/state' || path === '/mobile/komandy'
     // Плашка «кэш остыл» на телефоне: только чтение и только этот точный адрес — другой n или любая приписка не проходят.
-    || path === '/api/kesh?n=1' || /^\/f\/[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$/.test(path)
+    || path === '/api/kesh?n=1' || path === '/api/neuro-team' || /^\/f\/[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$/.test(path)
     || /^\/fajl\/[A-Za-z0-9_-]{1,1400}$/.test(path);
 }
 export const REQUEST_MS = 60000, IDLE_MS = 60000;
@@ -113,19 +113,22 @@ export async function createMobileProxy({ host = '127.0.0.1', port = 8800, upstr
       const max = path === '/upload' ? 50 * MB : MB;
       if (req.headers['content-length'] !== undefined && (!/^\d+$/.test(req.headers['content-length']) || Number(req.headers['content-length']) > max))
         return respond(res, 413, { error: 'body_limit' });
+      if (req.method === 'GET' && path === '/mobile/state' && access.renew(token))
+        res.setHeader('set-cookie', sessionCookie(token));
       const headers = {};
       // 338 КБ на опрос. Preserve conditional requests and gzip end to end.
       for (const key of ['x-dzhinni', 'x-name', 'content-type', 'if-none-match', 'accept-encoding'])
         if (req.headers[key] !== undefined) headers[key] = req.headers[key];
+
       const outgoing = http.request({ hostname: target.hostname.replace(/^\[|\]$/g, ''), port: target.port || 80,
-        method: req.method, path, headers, timeout: 30000 }, incoming => { // 5.6: слух дольше, но под потолком Cloudflare 100 с
+        method: req.method, path, headers, timeout: path === '/upload' ? 90000 : 30000 }, incoming => { // 5.6: слух дольше, но под потолком Cloudflare 100 с
         // No automatic redirects, upstream cookies, auth headers or tunnel metadata.
         if (incoming.statusCode >= 300 && incoming.statusCode < 400 && incoming.statusCode !== 304) {
           incoming.resume(); return respond(res, 502, { error: 'upstream_redirect_blocked' });
         }
         for (const key of ['content-type', 'content-length', 'content-disposition', 'etag', 'last-modified', 'content-encoding', 'vary'])
           if (incoming.headers[key] !== undefined) res.setHeader(key, incoming.headers[key]);
-        res.setHeader('cache-control', path === '/mobile/state' ? 'no-store' : 'private, no-cache');
+        res.setHeader('cache-control', path === '/mobile/state' ? 'no-store' : (path.startsWith('/f/') && incoming.headers['cache-control']) ? incoming.headers['cache-control'] : 'private, no-cache');
         res.writeHead(incoming.statusCode || 502);
         pipeline(incoming, res, () => {});
       });

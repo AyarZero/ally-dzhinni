@@ -1,7 +1,7 @@
 // Durable execution records for one workspace; not a dispatcher or an agent-writer lock.
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
 import { requireThat, text, canonical, requestData, checkpointData, emptyCheckpoint } from './task-contract.mjs'
 import { AVAILABILITY_SCHEMA } from './executor-registry.mjs'
@@ -33,11 +33,18 @@ DROP INDEX IF EXISTS one_live_attempt;
 CREATE UNIQUE INDEX one_live_attempt ON attempts(slot) WHERE state IN ('prepared','sending','running');
 PRAGMA user_version=3;`
 
+const normalizePath = value => (process.platform === 'win32' ? resolve(value).toLowerCase() : resolve(value))
+const isInsidePath = (child, parent) => {
+  const rel = relative(normalizePath(parent), normalizePath(child))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
 export class TaskStore {
-  constructor({ file, workspace, readOnly = false }) {
+  constructor({ file, workspace, readOnly = false, allowRelocate = false }) {
     text(file, 'file'); this.readOnly = readOnly
-    if (!readOnly) mkdirSync(dirname(resolve(file)), { recursive: true })
-    this.db = new DatabaseSync(resolve(file), { readOnly })
+    const resolvedFile = resolve(file)
+    if (!readOnly) mkdirSync(dirname(resolvedFile), { recursive: true })
+    this.db = new DatabaseSync(resolvedFile, { readOnly })
     try {
       this.db.exec('PRAGMA busy_timeout=2000; PRAGMA foreign_keys=ON;')
       if (!readOnly) this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;')
@@ -50,7 +57,19 @@ export class TaskStore {
         }
         this.workspace = this.db.prepare('SELECT value FROM meta WHERE key=?').get('workspace')?.value
         requireThat(typeof this.workspace === 'string', 'CORRUPT_STORE', 'Нет workspace')
-        requireThat(!workspace || resolve(workspace) === this.workspace, 'WRONG_WORKSPACE', 'Хранилище другой рабочей папки')
+        const resolvedWorkspace = workspace ? resolve(workspace) : ''
+        if (resolvedWorkspace && resolvedWorkspace !== this.workspace) {
+          if (allowRelocate && !readOnly && isInsidePath(resolvedFile, resolvedWorkspace)) {
+            const previousWorkspace = this.workspace
+            this.db.prepare('UPDATE meta SET value=? WHERE key=?').run(resolvedWorkspace, 'workspace')
+            this.db.prepare('INSERT OR REPLACE INTO meta VALUES (?,?)').run('relocated_from', previousWorkspace)
+            this.db.prepare('INSERT OR REPLACE INTO meta VALUES (?,?)').run('relocated_at', now())
+            this.workspace = resolvedWorkspace
+            this.relocatedFrom = previousWorkspace
+          } else {
+            requireThat(false, 'WRONG_WORKSPACE', 'Хранилище другой рабочей папки')
+          }
+        }
         if (version < 2 && !readOnly) this.db.exec(AVAILABILITY_SCHEMA)
         if (version < 3 && !readOnly) this.db.exec(MIGRATION_3)
       }, readOnly)

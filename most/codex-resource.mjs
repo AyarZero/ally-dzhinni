@@ -44,7 +44,7 @@ export async function readContext(thread) {
   } finally { await file.close() }
 }
 
-export function codexResources({ repo, getThread, start, onChange = () => {}, pollMs = 5000, limitsMs = 60000 }) {
+export function codexResources({ repo, getThread, start, env, onChange = () => {}, pollMs = 5000, limitsMs = 60000 }) {
   let rpc = null, running = false, closed = false, enabled = false
   let value = { limits: [], limitsAt: null, contexts: [], error: '', contextError: '' }
   const cache = new Map()
@@ -55,7 +55,7 @@ export function codexResources({ repo, getThread, start, onChange = () => {}, po
     if (running || closed) return
     running = true
     try {
-      if (!rpc || rpc.closed) rpc = codexRpc({ cwd: repo, start })
+      if (!rpc || rpc.closed) rpc = codexRpc({ cwd: repo, start, env })
       if (!value.limitsAt || Date.now() - value.limitsAt >= limitsMs) {
         try {
           const response = await rpc.request('account/rateLimits/read')

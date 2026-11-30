@@ -33,7 +33,7 @@ function shiftRunner(root) {
 
 export class TaskCore {
   constructor({ repo, db = join(repo, 'projects', 'dzhinni', '.core-data', 'tasks.sqlite'),
-    agent = 'codex', session, shift, probes = {}, clock = Date.now, direct = false }) {
+    agent = 'codex', session, shift, probes = {}, clock = Date.now, direct = false, allowRelocate = false }) {
     this.repo = repo; this.db = db; this.agent = agent; this.clock = clock
     // Префикс «qoder-bridge-» — историческое имя служебного идентификатора смены писателя. НЕ менять: по нему
     // мост узнаёт свою же действующую смену в agent_shift после перезапуска (живые данные).
@@ -48,7 +48,7 @@ export class TaskCore {
     this.enabledExecutors = ['codex', 'claude', 'deepseek', 'antigravity']
     this.selection = new ExecutorSelection(join(dirname(db), 'selection.json'),
       { executors: this.enabledExecutors, order: ROUTE_ORDER })
-    this.store = new TaskStore({ file: db, workspace: repo })
+    this.store = new TaskStore({ file: db, workspace: repo, allowRelocate })
     this.registry = new ExecutorRegistry(this.store, { clock })
     this.controller = new TaskController({ store: this.store, registry: this.registry,
       executors: Object.fromEntries(this.enabledExecutors.map(id => [id, () => {}])), clock,
@@ -64,22 +64,29 @@ export class TaskCore {
 
   close() { try { this.store.close() } catch {} }
 
-  async refresh() {
-    const rows = await refreshExecutors({ registry: this.registry, repo: this.repo, clock: this.clock, ...this.probes,
-      enabledExecutors: this.enabledExecutors })
-    this.lastRefresh = this.clock()
-    return rows
+  async refresh(background = false) {
+    if (!this.refreshing) this.refreshing = (async () => {
+      const rows = await refreshExecutors({ registry: this.registry, repo: this.repo, clock: this.clock, ...this.probes,
+        enabledExecutors: this.enabledExecutors, background })
+      this.lastRefresh = this.clock()
+      return rows
+    })().finally(() => { this.refreshing = null })
+    return this.refreshing
   }
 
   async ensureFresh() {
     const rows = this.registry.list().filter(row => this.enabledExecutors.includes(row.executor))
     const age = row => !row.observation ? Infinity : this.clock() - row.observation.observedAt
+    const preference = this.selection.options().preference
+    if (preference && preference !== 'auto') {
+      const pinned = rows.find(row => row.executor === preference)
+      if (!pinned || age(pinned) > DISPATCH_MAX_AGE_MS) await this.refresh()
+      return
+    }
     if (!rows.some(row => age(row) > MAX_AGE_MS)) return
-    const run = this.refreshing ||= this.refresh().finally(() => { this.refreshing = null })
     // The turn waits only when nothing usable is known. One engine whose check keeps failing (no
     // observation at all) must not make every turn wait for the whole 17 s check; it stays ineligible meanwhile.
-    if (!rows.length || rows.every(row => age(row) > DISPATCH_MAX_AGE_MS)) await run
-    else run.catch(() => {})
+    if (!rows.length || rows.every(row => age(row) > DISPATCH_MAX_AGE_MS)) await this.refresh()
   }
 
   // Route decision for a new message; never sends work and never changes router.json.
@@ -94,17 +101,13 @@ export class TaskCore {
   async acquire(executorHint = this.agent) {
     // A cached flag is not a lease: another process may have released/replaced the file.
     const state = await this.shiftState()
-    const status = { status: state.status, reservation: state.writer }
-    if (status.status === 'busy') {
-      if (state.ours) {
-        this.leaseAgent = status.reservation.agent
-        this.leaseHeld = true
-        return { allowed: true, inherited: true }
-      }
-      this.remember({ action: 'wait', reason: 'writer_busy', owner: status.reservation?.agent ?? null })
-      return { allowed: false, owner: status.reservation?.agent ?? null, writer: status.reservation ?? null }
+    if (state.ours) return { allowed: true, inherited: true }
+    const recoverable = state.stale && state.writer?.session === this.session
+    if (state.status === 'busy' && !recoverable) {
+      this.remember({ action: 'wait', reason: 'writer_busy', owner: state.writer?.agent ?? null })
+      return { allowed: false, owner: state.writer?.agent ?? null, writer: state.writer }
     }
-    if (status.status !== 'free') {
+    if (state.status !== 'free' && !recoverable) {
       this.remember({ action: 'wait', reason: 'writer_corrupt' })
       return { allowed: false, owner: 'corrupt' }
     }
@@ -120,17 +123,21 @@ export class TaskCore {
   async shiftState() {
     this.leaseHeld = false; this.leaseAgent = undefined
     const status = await this.shift(['status'])
-    const ours = status.status === 'busy' && status.reservation?.session === this.session &&
+    const ours = status.status === 'busy' && !status.stale && status.reservation?.session === this.session &&
       typeof status.reservation?.agent === 'string'
     this.leaseHeld = ours
     if (ours) this.leaseAgent = status.reservation.agent
     return { status: status.status, writer: status.reservation ?? null, error: status.error ?? null,
-      ours }
+      ours, stale: status.stale ?? null }
   }
 
   // Snapshot for the prompt, taken immediately before starting the executor.
-  async executorLease() {
-    const state = await this.shiftState()
+  async executorLease({ recoverFor } = {}) {
+    let state = await this.shiftState()
+    if (recoverFor && state.stale === 'holder_dead' && state.writer?.session === this.session) {
+      await this.acquire(recoverFor)
+      state = await this.shiftState()
+    }
     return { ...state, lease: state.ours ? { agent: state.writer.agent, session: this.session } : null }
   }
 
@@ -204,7 +211,8 @@ export class TaskCore {
     await this.ensureFresh(); mark.push(Date.now())
     const current = this.store.get(taskId)
     const override = route?.executor ? { preference: route.executor,
-      routedBy: route.source === 'jinny' ? 'jinny' : route.source === 'user' ? 'user' : undefined } : {}
+      routedBy: route.source === 'jinny' ? 'jinny' : route.source === 'user' ? 'user' : undefined }
+      : route?.fallbackOrder ? { order: route.fallbackOrder } : {}
     const decision = this.controller.decision(current, override)
     mark.push(Date.now())
     const lease = await this.acquire(decision.executor || this.agent); mark.push(Date.now())

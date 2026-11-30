@@ -1,6 +1,7 @@
 // Metadata only; Claude is not even probed before the user-agreed verification date.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { connect } from 'node:net'
 import { delimiter, join } from 'node:path'
 import { codexCommand } from './codex-cli.mjs'
 import { codexQuota, observation } from '../core/availability-policy.mjs'
@@ -8,7 +9,8 @@ import { CLAUDE_RECHECK } from '../core/executor-catalog.mjs'
 import { claudeQuota, claudeQuotaFile, readClaudeQuota } from './claude-quota.mjs'
 import { DSH_MODEL, dshCredentials, dshInstall } from './dsh-turn.mjs'
 import { profileModel } from './dsh-model.mjs'
-import { antigravityStatus } from './antigravity-cli.mjs'
+import { antigravityCommand, antigravityNetwork, antigravityStatus } from './antigravity-cli.mjs'
+import { sharedMobileProxy } from './mobile-proxy-link.mjs'
 
 // A stray ANTHROPIC_BASE_URL (or custom headers) would send a "subscription" turn to someone else's address;
 // the DeepSeek Harness plugin strips them too. Tokenator sets its own address after this, on purpose.
@@ -101,19 +103,71 @@ export async function probeDeepseek({ clock = Date.now, status = dshStatus } = {
   return observation({ executor: 'deepseek', source: 'dsh-headless', observedAt: clock(),
     service: ready ? 'available' : 'unavailable', auth: loggedIn ? 'authenticated' : 'required',
     model: profileModel() ? { ...DSH_MODEL, id: profileModel() } : null, modelAvailable: ready && loggedIn, quota: { state: 'unknown', windows: [] },
-    capabilities: { images: false, tools: true },
+    capabilities: { images: true, tools: true },
     reason: !ready ? 'dsh_profile_missing' : loggedIn ? 'dsh_headless_ready' : 'dsh_login_missing' })
 }
 
-export async function probeAntigravity({ clock = Date.now, agyStatus = antigravityStatus, agyModel = null } = {}) {
+const AGY_PROXY_RETRY_MS = 10 * 60e3
+let agyProxyAttemptAt = 0
+
+function portOpen(host, port, timeoutMs = 1500) {
+  return new Promise(resolve => {
+    const socket = connect(port, host)
+    let done = false
+    const end = value => { if (done) return; done = true; socket.destroy(); resolve(value) }
+    socket.setTimeout(timeoutMs)
+    socket.once('connect', () => end(true)); socket.once('error', () => end(false)); socket.once('timeout', () => end(false))
+  })
+}
+
+// A configured proxy that is down makes the CLI fail token refresh and open a sign-in window. Check the
+// proxy before spawning it; the bundled loopback forward is restarted at most once per retry window.
+export async function antigravityProxyReady({ env = process.env, clock = Date.now, reach = portOpen, restore = null } = {}) {
+  const { proxy } = antigravityNetwork(env)
+  if (!proxy) return { ok: true }
+  let target
+  try { target = new URL(proxy) } catch { return { ok: false, reason: 'agy_proxy_invalid' } }
+  const host = target.hostname.replace(/^\[|\]$/g, '')
+  const port = Number(target.port || (target.protocol === 'https:' ? 443 : 80))
+  if (await reach(host, port)) return { ok: true }
+  if (host === '127.0.0.1' && port === 18118 && clock() - agyProxyAttemptAt >= AGY_PROXY_RETRY_MS) {
+    agyProxyAttemptAt = clock()
+    try { await (restore || sharedMobileProxy())() } catch {}
+    if (await reach(host, port)) return { ok: true }
+  }
+  return { ok: false, reason: 'agy_proxy_unavailable' }
+}
+
+const AGY_AUTH_RETRY_MS = 5 * 60e3
+let agyAuthRetryAt = 0
+
+export async function probeAntigravity({ clock = Date.now, agyStatus = antigravityStatus, agyModel = null, proxyReady = antigravityProxyReady, fresh = false, background = false } = {}) {
   const model = typeof agyModel === 'function' ? agyModel() : agyModel
+  const modelRow = model ? { providerID: 'antigravity', id: model } : null
+  const gate = await proxyReady({ clock }).catch(() => ({ ok: false, reason: 'agy_proxy_unavailable' }))
+  let installed = true
+  try { antigravityCommand() } catch { installed = false }
+  if (!gate.ok) {
+    return observation({ executor:'antigravity', source:'antigravity-cli-models', observedAt:clock(),
+      service:installed ? 'available' : 'unavailable', auth:'unknown', model:modelRow, modelAvailable:false,
+      quota:{ state:'unknown', windows:[] }, capabilities:{images:true,tools:true}, reason:gate.reason || 'agy_proxy_unavailable' })
+  }
+  // An unauthenticated CLI opens its own sign-in window. A background poll must not repeat that every
+  // minute; dispatch and explicit checks still probe immediately.
+  if (background && !fresh && clock() < agyAuthRetryAt) {
+    return observation({ executor:'antigravity', source:'antigravity-cli-models', observedAt:clock(),
+      service:installed ? 'available' : 'unavailable', auth:'unknown', model:modelRow, modelAvailable:false,
+      quota:{ state:'unknown', windows:[] }, capabilities:{images:true,tools:true}, reason:'agy_auth_recheck_wait' })
+  }
   const value = await agyStatus(model ? { model } : undefined)
+  if (value.authenticated) agyAuthRetryAt = 0
+  else if (background && !fresh) agyAuthRetryAt = clock() + AGY_AUTH_RETRY_MS
   const baseQuota = value.quota && ['available','exhausted','unknown'].includes(value.quota.state)
     ? value.quota : { state: 'unknown', windows: [] }
   const quota = Array.isArray(value.quotaGroups) && value.quotaGroups.length
     ? { ...baseQuota, groups: value.quotaGroups } : baseQuota
   return observation({ executor:'antigravity', source:'antigravity-cli-models', observedAt:clock(),
     service:value.installed ? 'available' : 'unavailable', auth:value.authenticated ? 'authenticated' : 'unknown',
-    model:null, modelAvailable:value.authenticated, quota,
+    model:modelRow, modelAvailable:value.authenticated, quota,
     capabilities:{images:true,tools:true}, reason:value.authenticated ? (quota.windows?.length ? 'agy_quota_checked' : 'agy_models_checked_quota_unknown') : 'agy_login_or_network_unknown' })
 }

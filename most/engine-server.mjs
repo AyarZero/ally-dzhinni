@@ -6,7 +6,7 @@ const engine = process.env.DZHINNI_PROVIDER || 'direct'
 if (engine !== 'direct') throw new Error('Неизвестный режим: этот вход запускает только direct')
 const here = dirname(fileURLToPath(import.meta.url))
 // Историческое имя папки, живые данные: в ней беседа Джинни (chat.jsonl). Не переименовывать и не удалять.
-const storage = process.env.DZHINNI_ENGINE_DATA || join(here, '.opencode-data')
+const storage = process.env.DZHINNI_ENGINE_DATA || join(here, '.ally-data')
 await mkdir(storage, { recursive: true })
 process.env.DZHINNI_PROVIDER = engine
 process.env.DZHINNI_PORT ||= '8798'
@@ -21,3 +21,7 @@ try {
  await ensureFileLocator({port:Number(process.env.DZHINNI_PORT)+1,windowPort:Number(process.env.DZHINNI_PORT)})
 }catch(error){console.error('Определение пути файла недоступно:',error.message)}
 await import('./server.mjs')
+if (process.env.ALLY_CLIENT === '1' && process.env.DZHINNI_REPO) {
+  const { startClientReview } = await import('./ocenki-razbor.mjs')
+  startClientReview(process.env.DZHINNI_REPO)
+}

@@ -5,7 +5,7 @@ export function mobileContextReader(read = liveResource, now = Date.now) {
   const cache = new Map()
   return async (repo, provider) => {
     if (!repo || provider.executor !== 'codex' || !provider.threadId) return null
-    const key = repo + ':' + provider.threadId
+    const key = repo + ':' + provider.threadId + ':' + (provider.codexAccounts?.active || '')
     let entry = cache.get(repo)
     if (!entry || entry.key !== key || now() - entry.at >= 5000) {
       entry = { key, at: now(), promise: Promise.resolve().then(() => read(repo)).catch(() => null) }

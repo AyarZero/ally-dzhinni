@@ -19,14 +19,20 @@ const TIPY = {
 }
 // предпросмотр в окне без скачивания — только безопасные для показа типы (html/svg — только скачать)
 const POKAZ = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.pdf', '.mp3', '.wav', '.ogg', '.m4a', '.mp4', '.webm', '.mov', '.txt', '.md', '.csv'])
-const ZAPRET = /[\\/](_?secrets?|\.git|\.ssh|node_modules|\.ally-data|\.opencode-data|\.core-data)([\\/]|$)|\.env($|\.)|\.(pem|key|p12|pfx)$|id_(rsa|ed25519)|[\\/]\.(otzyvy|ally-client|developer-interface|agent-writer)\.json$|[\\/](aggregator|quick-notes)\.json$|[\\/][^\\/]*(token|cookie|credential|client_secret)[^\\/]*$/i
+const ZAPRET = /[\\/](_?secrets?|\.git|\.ssh|node_modules|\.ally-data|\.ally-data|\.core-data)([\\/]|$)|\.env($|\.)|\.(pem|key|p12|pfx)$|id_(rsa|ed25519)|[\\/]\.(otzyvy|ally-client|developer-interface|agent-writer)\.json$|[\\/](aggregator|quick-notes)\.json$|[\\/][^\\/]*(token|cookie|credential|client_secret)[^\\/]*$/i
 
-export function korni(repo) {
+export function korni(repo, extraRoots = []) {
+  const passed = (Array.isArray(extraRoots) ? extraRoots : [extraRoots]).map((s) => String(s || '').trim()).filter(Boolean)
   const extra = String(process.env.DZHINNI_SKACHAT_PAPKI || '').split(';').map((s) => s.trim()).filter(Boolean)
-  return [repo, ...extra].map((p) => {
+  const out = []
+  const seen = new Set()
+  for (const p of [repo, ...passed, ...extra]) {
     const abs = resolve(p)
-    try { return realpathSync(abs).toLowerCase() } catch { return abs.toLowerCase() }
-  })
+    let low = abs.toLowerCase()
+    try { low = realpathSync(abs).toLowerCase() } catch {}
+    if (!seen.has(low)) { seen.add(low); out.push(low) }
+  }
+  return out
 }
 
 function insideRoots(candidate, roots) {
@@ -35,16 +41,27 @@ function insideRoots(candidate, roots) {
 }
 
 /** Можно ли отдать файл: путь внутри разрешённых корней, тип известен, не секрет. → полный путь или null */
-export function razreshit(repo, put) {
+export function razreshit(repo, put, extraRoots = []) {
   const chistyy = String(put || '').trim().replace(/^[`'"«]+|[`'"»]+$/g, '')
   if (!chistyy) return null
-  const roots = korni(repo)
-  const polnyy = resolve(repo, chistyy)
-  let checked = polnyy
-  try { checked = realpathSync(polnyy) } catch {}
-  if (!insideRoots(polnyy, roots) || !insideRoots(checked, roots)) return null
-  if (ZAPRET.test(polnyy) || ZAPRET.test(checked) || !TIPY[extname(polnyy.toLowerCase())]) return null
-  return polnyy
+  const roots = korni(repo, extraRoots)
+  const candidates = []
+  const passed = (Array.isArray(extraRoots) ? extraRoots : [extraRoots]).filter(Boolean)
+  if (!/^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(chistyy)) {
+    for (const root of passed) candidates.push(resolve(root, chistyy))
+  }
+  candidates.push(resolve(repo, chistyy))
+  for (const polnyy of candidates) {
+    let checked = polnyy
+    try { checked = realpathSync(polnyy) } catch {}
+    if (!insideRoots(polnyy, roots) || !insideRoots(checked, roots)) continue
+    if (ZAPRET.test(polnyy) || ZAPRET.test(checked) || !TIPY[extname(polnyy.toLowerCase())]) continue
+    if (candidates.length > 1) {
+      try { if (realpathSync(polnyy)) return polnyy } catch { continue }
+    }
+    return polnyy
+  }
+  return null
 }
 
 // Телефон: мобильный шлюз
@@ -53,15 +70,15 @@ export const FAJL_PUT = /^\/fajl\/([A-Za-z0-9_-]{1,1400})$/
 export const kodPuti = (put) => Buffer.from(String(put), 'utf8').toString('base64url')
 
 /** GET /api/skachat?put=…[&dl=1] и GET /fajl/<base64url пути> (всегда «скачать») — отдать файл потоком. true, если запрос наш. */
-export async function skachat(req, res, url, repo) {
+export async function skachat(req, res, url, repo, extraRoots = []) {
   const kod = req.method === 'GET' ? FAJL_PUT.exec(url.pathname) : null
   if (req.method !== 'GET' || (url.pathname !== '/api/skachat' && !kod)) return false
-  const polnyy = razreshit(repo, kod ? Buffer.from(kod[1], 'base64url').toString('utf8') : url.searchParams.get('put'))
+  const polnyy = razreshit(repo, kod ? Buffer.from(kod[1], 'base64url').toString('utf8') : url.searchParams.get('put'), extraRoots)
   const otvet = (kod, tekst) => { res.writeHead(kod, { 'content-type': 'text/plain; charset=utf-8' }); res.end(tekst) }
   if (!polnyy) { otvet(403, 'этот файл окно не отдаёт'); return true }
   let st, realPolnyy
   try { realPolnyy = await realpath(polnyy); st = await stat(realPolnyy) } catch { otvet(404, 'файла нет'); return true }
-  if (!insideRoots(realPolnyy, korni(repo)) || ZAPRET.test(realPolnyy)) { otvet(403, 'этот файл окно не отдаёт'); return true }
+  if (!insideRoots(realPolnyy, korni(repo, extraRoots)) || ZAPRET.test(realPolnyy)) { otvet(403, 'этот файл окно не отдаёт'); return true }
   if (!st.isFile()) { otvet(404, 'это не файл'); return true }
   const ext = extname(realPolnyy).toLowerCase()
   const imya = encodeURIComponent(basename(realPolnyy))
@@ -128,6 +145,32 @@ export function apkKartochkami(text, est = () => false, releaseOrigin = '') {
     else if (!line.trim()) lines.push(line)
   }
   return [...lines, ...Array.from(cards, path => '📎 ' + path)].join('\n')
+}
+
+/**
+ * локальные Markdown-ссылки [имя](file:///...) не открываются на телефоне и выглядят как мусор.
+ * Срезаем file://-обёртку до чистого имени, не трогая блоки кода, инлайн-код и обычные https://-ссылки.
+ */
+export function bezFileSsylok(text) {
+  const lines = []; let fence = null
+  for (const line of String(text).split('\n')) {
+    if (fence) {
+      if (new RegExp('^ {0,3}' + fence.char + '{' + fence.length + ',}\\s*$').test(line)) fence = null
+      lines.push(line); continue
+    }
+    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line)
+    if (opening) { fence = { char: opening[1][0], length: opening[1].length }; lines.push(line); continue }
+    if (/^(?: {4}|\t)/.test(line)) { lines.push(line); continue }
+    const cleaned = line.split(/(`+[^`]*`+)/g).map((part, i) => i % 2 ? part : part.replace(
+      /\[([^\]\n]+)\]\(file:\/\/(?:[^\s()]+|\([^\s()]*\))+\)/gi,
+      (_, label) => {
+        const clean = label.trim()
+        return clean.startsWith('`') && clean.endsWith('`') ? clean : '`' + clean + '`'
+      }
+    )).join('')
+    lines.push(cleaned)
+  }
+  return lines.join('\n')
 }
 
 /** skazat({fajly}) → строки «📎 путь» в конце ответа; окно рисует из них карточки */

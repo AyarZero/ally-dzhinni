@@ -1,7 +1,7 @@
 // HTTP/UI boundary. Live chat is read through getChat because server replaces the array.
 import http from 'node:http'
-import { readFile, readdir, writeFile, mkdir, stat, unlink } from 'node:fs/promises'
-import { createWriteStream } from 'node:fs'
+import { readFile, readdir, mkdir, stat, unlink } from 'node:fs/promises'
+import { createReadStream, createWriteStream } from 'node:fs'
 import { basename, extname, join, resolve } from 'node:path'
 
 
@@ -14,16 +14,21 @@ import { oknoZhizn } from './okno-zhizn.mjs'
 
 import { keshStatus } from './kesh-uchet.mjs'
 import { helperResources, resourceFile } from './helper-resources.mjs'
-
 import { localFileReferences } from './local-file-reference.mjs'
 
 
 
 import { windowSecurity } from './window-security.mjs'
-import { aggregatorPublicStatus, saveAggregatorConfig, testAggregatorConnection, TOKENATOR_PREFIX } from './tokenator.mjs'
-import { engineLogin, engineLoginStatus, probeQoderInstalled } from './engine-login.mjs'
+import { aggregatorPublicStatus } from './tokenator.mjs'
+import { probeQoderInstalled } from './engine-login.mjs'
 
-import { validateFeedbackFile, validateFeedbackFiles, safeFeedbackName } from './otzyvy-files.mjs'
+import { normalizeWorkspaceKey, pickLocalFolder, validateWorkspacePath } from './workspace-store.mjs'
+import { createChatSearch } from './chat-search.mjs'
+import { createNeuroTeam, enrichNeuroTeamSnapshot } from './neuro-team.mjs'
+import { handleActionPost } from './http-action-routes.mjs'
+
+import { validateChoiceAnswer } from './choice-question.mjs'
+import { chromeToolKey, createChromeBridge } from './chrome-bridge.mjs'
 
 // в отзыв разработчикам — без имён файлов человека: /f/<имя> и /fajl/<код> сводим к префиксу
 export const dlyaOtzyva = (pathname) => String(pathname).replace(/^\/(f|fajl)\/.*$/s, '/$1/…')
@@ -31,8 +36,11 @@ export const dlyaOtzyva = (pathname) => String(pathname).replace(/^\/(f|fajl)\/.
 export function serveWindow({ HERE, REPO, HOST, PORT, CODEX, EXTERNAL, provider, state, listeners, getChat,
   repoState, otz, dst, vid, dokSpisok, doki, sohranitDoki,
   clip, HOD_DIR, den, istoriyaRaboty, sohranitVoprosy, remember, PUT,
-  ochered, razbudit, mcp, pravkaZadachi, nazhat, push, bezPutey, log, helperBalanceReader = null, referencePicker }) {
+  ochered, razbudit, mcp, pravkaZadachi, nazhat, push, bezPutey, log, helperBalanceReader = null, referencePicker, workspace = null, workspacePicker = null, HISTORY = null, chatSearch = null,
+  neuroTeamStorage = provider?.storage || process.env.DZHINNI_ENGINE_DATA || join(HERE, '.ally-data') }) {
 /* HTTP: окно ---------- */
+const answeringQuestions = new Set()
+const chrome = provider?.id === 'direct' || process.env.DZHINNI_PROVIDER === 'direct' ? createChromeBridge({ storage: neuroTeamStorage }) : null
 // Чужие страницы в браузере не должны писать в сессию: принимаем только запросы
 // с нашим Host и с заголовком X-Dzhinni (его нельзя послать с чужого сайта без
 // предварительного запроса, на который мы не отвечаем разрешением).
@@ -48,7 +56,27 @@ const body = (req) => new Promise((res, rej) => {
   req.on('error', rej)
 })
 const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)) }
-const helperBalances = helperBalanceReader || helperResources({ file: resourceFile(process.env.DZHINNI_ENGINE_DATA || join(HERE, '.opencode-data')) })
+let chatSearchInstance = chatSearch
+const getChatSearch = () => {
+  if (!chatSearchInstance) {
+    const historyPath = HISTORY || process.env.DZHINNI_HISTORY || join(HERE, '.istoriya.jsonl')
+    chatSearchInstance = createChatSearch({ historyPath })
+  }
+  return chatSearchInstance
+}
+const neuroTeam = createNeuroTeam({
+  storage: neuroTeamStorage,
+  initialHelperRoster: provider?.status?.()?.helperRoster || null,
+})
+
+const helperBalances = helperBalanceReader || helperResources({ file: resourceFile(neuroTeamStorage) })
+// The phone reads only the saved snapshot. Refresh it in the background so the amount is not hours old.
+let helperRefresh = null
+if (!helperBalanceReader) {
+  helperRefresh = setInterval(() => { void helperBalances.get({ refresh: true }) }, 5 * 60e3)
+  helperRefresh.unref?.()
+  void helperBalances.get({ refresh: true })
+}
 
 // Окно закрыли — мост сам закрывается через 9 минут (okno-zhizn.mjs). Только у фонового моста с хранилищем
 // (engine-server, 8798): старый канал Claude на 8794 живёт, пока жив его терминал.
@@ -61,6 +89,57 @@ const FILES = process.env.DZHINNI_FILES || join(HERE, '.vlozheniya')
 const OTZ_FILES = join(FILES, 'otzyvy-tmp')
 const MAX_FILE = 50 * 1024 * 1024
 const references = localFileReferences({ pick: referencePicker })
+const fallbackWorkspace = (() => {
+  let currentPath = resolve(REPO)
+  const homeKey = normalizeWorkspaceKey(REPO)
+  const recentPaths = [currentPath]
+  const pick = workspacePicker || pickLocalFolder
+  const snap = () => ({
+    home: resolve(REPO),
+    homeName: basename(resolve(REPO)) || resolve(REPO),
+    current: currentPath,
+    name: basename(currentPath) || currentPath,
+    isHome: normalizeWorkspaceKey(currentPath) === homeKey,
+    hasGit: false,
+    fallbackFrom: null,
+    recent: recentPaths.map(p => ({
+      path: p,
+      name: basename(p) || p,
+      isHome: normalizeWorkspaceKey(p) === homeKey,
+      active: normalizeWorkspaceKey(p) === normalizeWorkspaceKey(currentPath),
+      exists: true,
+    })),
+  })
+  return {
+    current: () => currentPath,
+    snapshot: snap,
+    async set(input) {
+      const previous = currentPath
+      const valid = await validateWorkspacePath(input)
+      const changed = normalizeWorkspaceKey(previous) !== normalizeWorkspaceKey(valid.path)
+      currentPath = valid.path
+      if (!recentPaths.some(p => normalizeWorkspaceKey(p) === normalizeWorkspaceKey(valid.path))) recentPaths.unshift(valid.path)
+      return { changed, previous, workspace: snap() }
+    },
+    async resetHome() { return this.set(REPO) },
+    async pick({ signal } = {}) {
+      const chosen = await pick({ initialDir: currentPath, signal })
+      if (!chosen) return { cancelled: true, changed: false, workspace: snap() }
+      return { cancelled: false, ...(await this.set(chosen)) }
+    },
+    async removeRecent(targetPath) {
+      const key = normalizeWorkspaceKey(targetPath)
+      if (!targetPath || !key) throw Object.assign(new Error('Укажи путь к папке'), { status: 400 })
+      if (key === homeKey || key === normalizeWorkspaceKey(currentPath)) {
+        throw Object.assign(new Error('Нельзя удалить активную рабочую папку или дом AllY'), { status: 400 })
+      }
+      const idx = recentPaths.findIndex(p => normalizeWorkspaceKey(p) === key)
+      if (idx >= 0) recentPaths.splice(idx, 1)
+      return { workspace: snap() }
+    },
+  }
+})()
+const activeWorkspaceStore = workspace || provider?.workspaceStore || fallbackWorkspace
 // Same as the phone's composer (android MainActivity: LengthFilter(120000)); a test keeps them equal.
 const MAX_SAY_TEXT = 120000
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8' }
@@ -117,10 +196,29 @@ async function attached(names) {
 const server = http.createServer(async (req, res) => {
   if (!okHost(req)) { res.writeHead(403); return res.end() }
   const url = new URL(req.url, `http://${HOST}:${PORT}`)
+  let questionInFlight
   try {
-    
-    
+    if (chrome && url.pathname.startsWith('/api/chrome/')) {
+      const localOrigin = `http://${req.headers.host}`
+      if (url.pathname === '/api/chrome/owner' && req.headers['x-dzhinni'] === '1' &&
+          (!req.headers.origin || req.headers.origin === localOrigin) && ['GET', 'POST'].includes(req.method)) {
+        const data = req.method === 'POST' ? JSON.parse(await body(req)) : {}
+        return json(res, 200, chrome.owner(data.action))
+      }
+      if (url.pathname === '/api/chrome/tool' && req.method === 'POST' &&
+          req.headers.authorization === `Bearer ${chromeToolKey}`) {
+        return json(res, 200, await chrome.tool(JSON.parse(await body(req))))
+      }
+      if (url.pathname === '/api/chrome/extension' && req.method === 'POST' &&
+          /^chrome-extension:\/\/[a-p]{32}$/.test(req.headers.origin || '')) {
+        return json(res, 200, chrome.extension(JSON.parse(await body(req))))
+      }
+      return json(res, 403, { error: 'Нет доступа к подключению Chrome.' })
+    }
+
+
     if (await mobileRoutes({ req, res, url, HERE, REPO, provider, state, getChat, zhizn, helpers: helperBalances })) return
+
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       // окно не встраивается в чужой сайт: иначе под «ДА» можно подложить чужую кнопку
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', ...windowSecurity() })
@@ -132,13 +230,32 @@ const server = http.createServer(async (req, res) => {
       const scripts = await Promise.all(['okno-motion.js', 'chat-render.js', 'okno.js', 'okno-core.js'].map(name => readFile(join(HERE, name), 'utf8')))
       return res.end(scripts.join('\n'))
     }
+    if (req.method === 'GET' && url.pathname === '/okno-otzyvy.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
+      return res.end(await readFile(join(HERE, 'okno-otzyvy.js')))
+    }
+    if (req.method === 'GET' && ['/okno-history.js'].includes(url.pathname)) {
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
+      return res.end(await readFile(join(HERE, url.pathname.slice(1))))
+    }
     if (req.method === 'GET' && url.pathname === '/engines.js') {
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
-      return res.end((await Promise.all(['engines-okno.js', 'chat-composer.js', 'onboarding-guides.js', 'onboarding-ui.js', 'guide-ui.js'].map(name => readFile(join(HERE, name), 'utf8')))).join('\n'))
+      return res.end((await Promise.all(['engine-window-appearance.js', 'engines-okno.js', 'chat-composer.js', 'onboarding-guides.js', 'onboarding-ui.js', 'guide-ui.js', 'workspace-ui.js', 'chat-search-ui.js', 'neuro-team-ui.js'].map(name => readFile(join(HERE, name), 'utf8')))).join('\n'))
     }
-    
+    if (req.method === 'GET' && url.pathname === '/api/neuro-team') {
+      const status = provider?.status?.() || null
+      if (status && process.env.ALLY_CLIENT === '1') status.aggregatorConfigured = aggregatorPublicStatus({ repo: REPO }).configured
+      return json(res, 200, enrichNeuroTeamSnapshot(neuroTeam, status, probeQoderInstalled()))
+    }
+    if (req.method === 'GET' && url.pathname === '/api/neuro-team/stats') {
+      return json(res, 200, { ok: true, summary: neuroTeam.qualitySummary() })
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/aggregator') {
       return json(res, 200, aggregatorPublicStatus({ repo: REPO }))
+    }
+    if (req.method === 'GET' && url.pathname === '/api/client-ready' && process.env.ALLY_CLIENT === '1') {
+      return json(res, 200, { id: process.env.DZHINNI_CLIENT_BOOT_ID || null })
     }
     if (req.method === 'GET' && url.pathname === '/api/onboarding/status') {
       return json(res, 200, { qoder: probeQoderInstalled(), aggregator: aggregatorPublicStatus({ repo: REPO }) })
@@ -161,9 +278,12 @@ const server = http.createServer(async (req, res) => {
       return res.end(await readFile(join(HERE, 'dzhinni.png')))
     }
     if (req.method === 'GET' && url.pathname === '/api/state') {
-      return json(res, 200, { ...(await repoState()), provider: provider?.status() || { provider: 'claude' }, live: { processes: Object.values(state.processes), panels: state.panels, asks: Object.values(state.asks), voprosy: state.voprosy, said: state.said.at(-1) || null, chat: getChat(), zamer: state.zamer, hod: state.hod } })
+      return json(res, 200, { ...(await repoState()), workspace: activeWorkspaceStore.snapshot(), provider: provider?.status() || { provider: 'claude' }, live: { processes: Object.values(state.processes), panels: state.panels, asks: Object.values(state.asks), voprosy: state.voprosy, said: state.said.at(-1) || null, chat: getChat(), zamer: state.zamer, hod: state.hod } })
     }
     if (req.method === 'GET' && url.pathname === '/api/provider') return json(res, 200, provider?.status() || { provider: 'claude' })
+    if (req.method === 'GET' && url.pathname === '/api/workspace') {
+      return json(res, 200, { ok: true, workspace: activeWorkspaceStore.snapshot(), busy: Boolean(provider?.status?.().busy) })
+    }
     if (req.method === 'GET' && url.pathname === '/api/helper-resources') {
       if (req.headers['x-dzhinni'] !== '1') return json(res, 403, { error: 'Запрос только из AllY' })
       return json(res, 200, await helperBalances.get({ refresh: url.searchParams.get('refresh') === '1' }))
@@ -172,7 +292,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/komandy') return json(res, 200, provider?.commands ? provider.commands() : { at: null, list: [] })
     // Кэш подсказки по ходам Claude: последние ходы, итог за сутки, причины промахов (kesh-uchet.mjs).
     if (req.method === 'GET' && url.pathname === '/api/kesh') {
-      const storage = process.env.DZHINNI_ENGINE_DATA || join(HERE, '.opencode-data')
+      const storage = process.env.DZHINNI_ENGINE_DATA || join(HERE, '.ally-data')
       return json(res, 200, await keshStatus(storage, { n: Math.min(200, Number(url.searchParams.get('n')) || 20) }))
     }
     if (req.method === 'GET' && url.pathname === '/kesh.js') {
@@ -205,12 +325,16 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/otzyvy') return json(res, 200, await otz.sostoyanie())
-    
+    if (req.method === 'GET' && url.pathname === '/api/otzyvy/check') {
+      await otz.yashchik()
+      return json(res, 200, await otz.sostoyanie())
+    }
+
     if (req.method === 'GET' && url.pathname === '/vidzhety.js') {
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
       return res.end(await readFile(join(HERE, 'vidzhety_okno.js')))
     }
-    
+
     if (req.method === 'GET' && url.pathname === '/guide') {
       let html = null
       for (const candidate of [join(REPO, 'docs', 'index.html'), join(HERE, '..', 'sborka', 'shablon', 'docs', 'index.html')]) {
@@ -225,9 +349,9 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': csp, 'x-frame-options': 'SAMEORIGIN' })
       return res.end(html)
     }
-    
-    
-    
+
+
+
     if (req.method === 'GET' && url.pathname === '/api/dostup') return json(res, 200, (await dst.proverit(), dst.svodka()))
     if (req.method === 'GET' && url.pathname === '/api/vidzhety') return json(res, 200, { vidzhety: await vid.spisok() })
     {
@@ -244,70 +368,115 @@ const server = http.createServer(async (req, res) => {
     // путь к .md/.txt в ответе = ссылка, окно читает файл отсюда. Только внутри папки владельца, только текст,
     // секреты и служебное не отдаём.
     if (req.method === 'GET' && url.pathname === '/api/dokumenty') return json(res, 200, dokSpisok())
-    if (await skachat(req, res, url, REPO)) return
+    if (req.method==='GET' && /^\/fajl\/[A-Za-z0-9_-]{1,1400}$/.test(url.pathname)) {
+      const decoded=Buffer.from(url.pathname.slice(6),'base64url').toString('utf8')
+      if(decoded.startsWith('@upload/')) {
+        const name=decoded.slice(8)
+        if(!name || safeName(name,200)!==name) { res.writeHead(404); return res.end() }
+        url.pathname='/f/'+encodeURIComponent(name)
+      }
+    }
+    const currentWs = activeWorkspaceStore.current()
+    const extraRoots = normalizeWorkspaceKey(currentWs) !== normalizeWorkspaceKey(REPO) ? [currentWs] : []
+    if (await skachat(req, res, url, REPO, extraRoots)) return
     if (req.method === 'GET' && url.pathname === '/api/fajl') {
       const put = String(url.searchParams.get('put') || '').replace(/^[`'"«]+|[`'"»]+$/g, '')
-      const polnyy = resolve(REPO, put)
-      const vnutri = polnyy.toLowerCase().startsWith(resolve(REPO).toLowerCase() + '\\') || polnyy.toLowerCase().startsWith(resolve(REPO).toLowerCase() + '/')
-      if (!vnutri || !/\.(md|txt)$/i.test(polnyy) || /[\\/](_?secrets?|\.git|node_modules)[\\/]|\.env/i.test(polnyy)) return json(res, 403, { oshibka: 'этот файл окно не открывает' })
-      try {
-        const st = await stat(polnyy)
-        if (st.size > 2e6) return json(res, 413, { oshibka: 'файл больше 2 МБ' })
-        return json(res, 200, { put: put.replace(/\\/g, '/'), tekst: await readFile(polnyy, 'utf8'), at: st.mtimeMs })
-      } catch { return json(res, 404, { oshibka: 'файла нет' }) }
+      const roots = [...extraRoots, REPO]
+      let polnyy = null
+      for (const root of roots) {
+        const candidate = resolve(root, put)
+        const low = candidate.toLowerCase(), rootLow = resolve(root).toLowerCase()
+        const vnutri = low.startsWith(rootLow + '\\') || low.startsWith(rootLow + '/')
+        if (!vnutri || !/\.(md|txt)$/i.test(candidate) || /[\\/](_?secrets?|\.git|node_modules)[\\/]|\.env/i.test(candidate)) continue
+        try {
+          const st = await stat(candidate)
+          if (st.size > 2e6) return json(res, 413, { oshibka: 'файл больше 2 МБ' })
+          return json(res, 200, { put: put.replace(/\\/g, '/'), tekst: await readFile(candidate, 'utf8'), at: st.mtimeMs })
+        } catch { polnyy = candidate }
+      }
+      if (!polnyy) return json(res, 403, { oshibka: 'этот файл окно не открывает' })
+      return json(res, 404, { oshibka: 'файла нет' })
     }
-    
+
     // Страница «Задачи»: все живые задачи из свода + отметка фокуса
-    
+
     // Карточка задачи — открыть, как страницу в Notion: свойства, текст, вложения, ссылки
-    
+
     // Стройка навыков — только у владельца: в клиентской копии сводной задачи нет
-    
-    
-    
+
+
+
     if (req.method === 'GET' && url.pathname === '/api/zhelezo') return json(res, 200, await zhelezo(REPO))
-    
+    if (req.method === 'GET' && url.pathname === '/api/istoriya') {
+      return json(res, 200, await istoriyaRaboty(url.searchParams.get('den'), Object.fromEntries(url.searchParams)))
+    }
+    if (req.method === 'GET' && url.pathname === '/api/chat/search') {
+      const sort = url.searchParams.get('sort') || 'relevance'
+      if (!['relevance', 'newest', 'oldest'].includes(sort)) return json(res, 400, { ok: false, error: 'Некорректный порядок сортировки' })
+      return json(res, 200, { ok: true, ...getChatSearch().search({
+        q: url.searchParams.get('q') || '',
+        who: url.searchParams.get('who') || '',
+        engine: url.searchParams.get('engine') || '',
+        from: url.searchParams.get('from') || '',
+        to: url.searchParams.get('to') || '',
+        limit: url.searchParams.get('limit') || 20,
+        offset: url.searchParams.get('offset') || 0,
+        sort
+      }) })
+    }
+    if (req.method === 'GET' && url.pathname === '/api/chat/context') {
+      const lineNo = url.searchParams.get('lineNo')
+      const id = url.searchParams.get('id')
+      if (lineNo === null && id === null) return json(res, 400, { ok: false, error: 'Нужен lineNo или id' })
+      const ctx = getChatSearch().context({
+        lineNo: lineNo !== null ? Number(lineNo) : undefined,
+        id: id !== null ? Number(id) : undefined,
+        before: url.searchParams.get('before') ?? 3,
+        after: url.searchParams.get('after') ?? 3
+      })
+      if (!ctx) return json(res, 404, { ok: false, error: 'Сообщение не найдено' })
+      return json(res, 200, { ok: true, ...ctx })
+    }
+    if (req.method === 'GET' && url.pathname === '/api/chat/search/status') {
+      const cs = getChatSearch()
+      cs.sync()
+      return json(res, 200, { ok: true, ...cs.status() })
+    }
     if (req.method === 'GET' && url.pathname.startsWith('/f/')) {
-      // кривой %-код и пропавший файл — 404, а не 500 с «ошибкой» в отзывы разработчикам
       let name = ''
       try { name = decodeURIComponent(url.pathname.slice(3)) } catch {}
       if (!name || safeName(name, 200) !== name) { res.writeHead(404); return res.end() }
-      let data
-      try { data = await readFile(join(FILES, name)) } catch (e) {
+      const full = join(FILES, name)
+      let st
+      try { st = await stat(full) } catch (e) {
         if (e.code === 'ENOENT' || e.code === 'EISDIR') { res.writeHead(404); return res.end() }
         throw e
       }
+      if (!st.isFile()) { res.writeHead(404); return res.end() }
+      const etag = `"${st.size.toString(16)}-${Math.trunc(st.mtimeMs).toString(16)}"`
+      if (req.headers['if-none-match'] === etag) {
+        res.writeHead(304, { etag, 'cache-control': 'private, max-age=86400, immutable' })
+        return res.end()
+      }
       const type = MIME[extname(name).toLowerCase()]
-      res.writeHead(200, { 'content-type': type || 'application/octet-stream', 'x-content-type-options': 'nosniff', 'content-disposition': `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}` })
-      return res.end(data)
+      res.writeHead(200, {
+        'content-type': type || 'application/octet-stream',
+        'content-length': st.size,
+        etag,
+        'cache-control': 'private, max-age=86400, immutable',
+        'x-content-type-options': 'nosniff',
+        'content-disposition': `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`
+      })
+      createReadStream(full).on('error', () => res.destroy()).pipe(res)
+      return
     }
     if (req.method === 'POST' && req.headers['x-dzhinni'] === '1') {
-      
-      
-      if (url.pathname === '/api/aggregator/test') {
-        try {
-          const payload = JSON.parse((await body(req)) || '{}')
-          return json(res, 200, await testAggregatorConnection({ ...payload, repo: REPO }))
-        } catch (error) {
-          return json(res, 400, { ok: false, error: error.message })
-        }
-      }
-      if (url.pathname === '/api/aggregator') {
-        try {
-          const payload = JSON.parse((await body(req)) || '{}')
-          const status = saveAggregatorConfig(payload, { repo: REPO })
-          if (payload.defaultModel && provider?.settings) {
-            const raw = String(payload.defaultModel).trim()
-            const modelId = raw.startsWith(TOKENATOR_PREFIX) ? raw : TOKENATOR_PREFIX + raw
-            await provider.settings({ executorSettings: { tokenator: { model: modelId }, claude: { model: modelId } } }).catch(() => {})
-          }
-          return json(res, 200, { ok: true, aggregator: status, provider: provider?.status?.() || null })
-        } catch (error) {
-          return json(res, 400, { ok: false, error: error.message })
-        }
-      }
-      
-      
+      if (await handleActionPost({
+        req, res, url, HERE, REPO, CODEX, FILES, OTZ_FILES, MAX_FILE, body, json,
+        provider, otz, vid, references, activeWorkspaceStore, getChatSearch, neuroTeam,
+        state, doki, sohranitDoki, dokSpisok, sohranitVoprosy, pravkaZadachi, nazhat, push, mcp,
+        clip, safeName, stamp, saveTo, saveFeedbackTo,
+      })) return
       if (zhizn && url.pathname === '/api/okno/zhiva') { zhizn.zhiva(); return json(res, 200, { ok: true }) }
       if (zhizn && url.pathname === '/api/okno/zakryta') { zhizn.zakryta(); return json(res, 200, { ok: true }) }
       // Летописец разбирает день через Джинни: текст → доступная нейросеть → текст (tekst-hod.mjs).
@@ -316,114 +485,30 @@ const server = http.createServer(async (req, res) => {
         try { return json(res, 200, await provider.tekst(JSON.parse(await body(req)))) }
         catch (error) { return json(res, error.status || 500, { error: String(error.message || error).slice(0, 500) }) }
       }
-      if (CODEX && provider && url.pathname === '/codex/login') return json(res, 200, provider.login())
-      if (CODEX && provider && url.pathname === '/codex/login-device') return json(res, 200, provider.login(true))
-      if (provider && url.pathname === '/codex/status') return json(res, 200, await provider.checkLogin())
-      if (provider && url.pathname === '/codex/retry') return json(res, 200, await provider.retry())
-      if (url.pathname === '/engine/login' || url.pathname === '/engine/login-status') {
-        const data = JSON.parse(await body(req))
-        return json(res, 200, url.pathname.endsWith('login-status') ? engineLoginStatus(data.engine) : engineLogin(data.engine, REPO))
-      }
-      if (url.pathname === '/engine/settings') {
-        const data = JSON.parse(await body(req))
-        
-        // Compatibility with paired phone gateways whose allowlist predates /engine/compact.
-        if (['compact', 'compact-status'].includes(data.contextAction)) {
-          if (Object.keys(data).some(key => !['contextAction', 'executor', 'target'].includes(key))) return json(res, 400, { error: 'Некорректный запрос сжатия' })
-          if (!provider?.compactContext) return json(res, 409, { error: 'Этот режим не умеет сжимать контекст' })
-          try { return json(res, 200, data.contextAction === 'compact-status'
-            ? await (provider.compactStatus?.() || { ok: true, provider: provider.status() }) : await provider.compactContext(data)) }
-          catch (error) { return json(res, error.status || 409, { ok: false, error: error.message }) }
-        }
-        return json(res, 200, await provider.settings(data))
-      }
-      if (url.pathname === '/engine/compact') {
-        if (!provider?.compactContext) return json(res, 409, { error: 'Этот режим не умеет сжимать контекст' })
-        try { return json(res, 200, await provider.compactContext(JSON.parse(await body(req) || '{}'))) }
-        catch (error) { return json(res, error.status || 409, { ok: false, error: error.message }) }
-      }
-      if (url.pathname === '/engine/shift') {
-        if (!provider?.shiftState) return json(res, 409, { error: 'Этот режим не ведёт смену писателя' })
-        return json(res, 200, await provider.shiftState())
-      }
-      if (url.pathname === '/engine/shift/release') {
-        if (!provider?.releaseShift) return json(res, 409, { error: 'Этот режим не ведёт смену писателя' })
-        return json(res, 200, await provider.releaseShift())
-      }
-      if (url.pathname === '/engine/stop') {
-        if (!provider?.stop) return json(res, 409, { error: 'Этот режим не умеет останавливать ход' })
-        try { return json(res, 200, await provider.stop()) }
-        catch (error) { return json(res, 409, { ok: false, error: error.message }) }
-      }
-      if (url.pathname === '/engine/open') {
-        const { openEngine } = await import('./engine-launch.mjs')
-        return json(res, 200, await openEngine(JSON.parse(await body(req))))
-      }
-      if (url.pathname === '/upload') {
-        if (Number(req.headers['content-length'] || 0) > MAX_FILE) return json(res, 413, { ok: false, error: 'файл больше 50 МБ' })
-        const name = `${stamp()}-${safeName(decodeURIComponent(req.headers['x-name'] || '')) || 'file'}`
-        await mkdir(FILES, { recursive: true })
-        const size = await saveTo(req, join(FILES, name))
-        return json(res, 200, { ok: true, name, size })
-      }
-      if (url.pathname === '/otzyvy/upload') {
-        if (!otz.vkl) return json(res, 503, { ok: false, error: 'Обратная связь в этой копии не настроена' })
-        let rawName = ''
-        try { rawName = decodeURIComponent(req.headers['x-name'] || '') } catch {}
-        const cl = req.headers['content-length'] != null ? Number(req.headers['content-length']) : undefined
-        const check = validateFeedbackFile({ name: rawName, size: Number.isFinite(cl) ? cl : undefined })
-        if (!check.ok) return json(res, check.status || 400, { ok: false, error: check.error })
-        const id = `${stamp()}-${check.safeName}`
-        if (safeFeedbackName(id, 200) !== id) return json(res, 400, { ok: false, error: 'Некорректное имя файла' })
-        await mkdir(OTZ_FILES, { recursive: true })
-        const dest = join(OTZ_FILES, id)
-        const written = await saveFeedbackTo(req, dest, check.limitBytes, `Файл «${check.safeName}» больше лимита ${check.mb} МБ для ${check.label}`)
-        if (written <= 0) {
-          await unlink(dest).catch(() => {})
-          return json(res, 400, { ok: false, error: `Файл «${check.safeName}» пустой` })
-        }
-        return json(res, 200, { ok: true, id, name: check.safeName, size: written, kind: check.kind })
-      }
-      if (url.pathname === '/attachments/reference') {
-        // Not exposed by mobile-proxy's route allowlist. Only the local window chooses disk paths.
-        if (req.headers.origin !== `http://${req.headers.host}` || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return json(res, 403, { ok: false, error: 'Прикрепить по пути можно из окна AllY на этом компьютере' })
-        const controller = new AbortController()
-        const disconnect = () => { if (!res.writableEnded) controller.abort() }
-        res.once('close', disconnect)
-        try { return json(res, 200, await references.create(JSON.parse(await body(req)), { signal: controller.signal })) }
-        finally { res.off('close', disconnect) }
-      }
-      // запись с микрофона окна: PCM 16 кГц 16 бит моно, до 10 минут
-      
+      // запись с микрофона окна/телефона: PCM 16 кГц 16 бит моно или IMA-ADPCM 4:1, до 10 минут
+
       const data = JSON.parse((await body(req)) || '{}')
-      if (url.pathname === '/task/feedback') {
-        if (!provider?.feedback) return json(res, 409, { error: 'Этот режим пока не передаёт оценки задач' })
-        return json(res, 200, await provider.feedback(data))
-      }
       // голос: кусок текста (окно режет ответ по предложениям) → mp3 Светланы; ошибка → окно говорит голосом Windows
-      
-      
-      if (url.pathname === '/tasks/reorder') {
-        if (!provider?.reorderTasks) return json(res, 409, { error: 'Порядок поручений недоступен в этом режиме.' })
-        if (!Array.isArray(data?.messageIds) || data.messageIds.some(id => typeof id !== 'string' || !/^msg_[a-f0-9]{32}$/.test(id)) ||
-            typeof data.revision !== 'string' || !/^[a-f0-9]{64}$/.test(data.revision))
-          return json(res, 400, { error: 'Неверный список поручений или версия очереди.' })
-        try { return json(res, 200, await provider.reorderTasks(data.messageIds, data.revision)) }
-        catch (error) { return json(res, 409, { error: error.message }) }
-      }
-      if (url.pathname === '/messages/expedite') {
-        if (!provider?.expedite) return json(res, 409, { error: 'Отправка вне очереди недоступна' })
-        if (typeof data.messageId !== 'string' || !/^msg_[a-f0-9]{32}$/.test(data.messageId)) return json(res, 400, { error: 'Неверный ID сообщения' })
-        try { return json(res, 200, await provider.expedite(data.messageId, { interrupt: data.interrupt === true })) }
-        catch (error) { return json(res, 409, { error: error.message }) }
-      }
-      if (url.pathname === '/messages/cancel') {
-        if (!provider?.cancelTask) return json(res, 409, { error: 'Удаление из очереди недоступно' })
-        if (typeof data.messageId !== 'string' || !/^msg_[a-f0-9]{32}$/.test(data.messageId)) return json(res, 400, { error: 'Неверный ID сообщения' })
-        try { return json(res, 200, await provider.cancelTask(data.messageId)) }
-        catch (error) { return json(res, 409, { error: error.message }) }
-      }
+
       if (url.pathname === '/say') {
+        const openChoices = (state.voprosy || []).filter(q => !q.otvechen && q.options?.length)
+        if (Object.hasOwn(data, 'questionDismiss')) {
+          const id = data.questionDismiss?.id
+          if (typeof id !== 'string' || !id || Object.keys(data).length !== 1)
+            return json(res, 400, { ok: false, error: 'Неверный вопрос' })
+          if (answeringQuestions.has(id)) return json(res, 409, { ok: false, error: 'Ответ уже отправляется' })
+          if (openChoices.some(q => q.id === id)) {
+            state.voprosy = state.voprosy.filter(q => q.id !== id)
+            await sohranitVoprosy?.()
+          }
+          return json(res, 200, { ok: true })
+        }
+        const answer = validateChoiceAnswer(data, state.voprosy, answeringQuestions)
+        if (answer?.error) return json(res, answer.status, { ok: false, error: answer.error })
+        if (answer) {
+          questionInFlight = answer.question.id
+          answeringQuestions.add(questionInFlight)
+        }
         if (data.clientMessageId !== undefined && (typeof data.clientMessageId !== 'string' || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(data.clientMessageId)))
           return json(res, 400, { error: 'Неверный ID сообщения' })
         if (data.sentAt !== undefined && (!Number.isSafeInteger(data.sentAt) || data.sentAt <= 0 || data.sentAt > 8640000000000000))
@@ -432,7 +517,7 @@ const server = http.createServer(async (req, res) => {
         // the phone lets 120 000 characters through, the bridge silently kept the first 4 000.
         // Now one limit for both, and a longer text is refused out loud (the phone keeps it in the field), not cut.
         if (String(data.text ?? '').length > MAX_SAY_TEXT) return json(res, 413, { ok: false, error: `Сообщение длиннее ${MAX_SAY_TEXT.toLocaleString('ru-RU')} знаков — раздели на части` })
-        const text = String(data.text ?? '').trim()
+        const text = answer?.text ?? String(data.text ?? '').trim()
         const files = await attached(data.files)
         // Mobile proxy deliberately does not forward Origin, so a known token alone grants no mobile disk access.
         if (data.references?.length && req.headers.origin !== `http://${req.headers.host}`) return json(res, 403, { ok: false, error: 'Ссылки на файлы компьютера отправляются из окна на компьютере' })
@@ -443,107 +528,37 @@ const server = http.createServer(async (req, res) => {
         // с ответом. решённые вопросы висели, пользователь спрашивал повторно.
         let pamyatka = ''
         const mOtv = /^Ответ на твой вопрос «([\s\S]*?)»:/.exec(text)
-        const vOtv = mOtv && state.voprosy.find((v) => v.text === mOtv[1])
+        const vOtv = answer?.question || (mOtv && state.voprosy.find((v) => v.text === mOtv[1]))
         if (vOtv) {
-          vOtv.otvechen = Date.now()
-          sohranitVoprosy()
-          pamyatka = `\n\n[окно: это ответ на вопрос id=${vOtv.id}. В этом же ходе: решение — в задача.md и letopisec.py decision; вопрос закрыт — vopros snyat; закрыт частично — vopros zadat с суженным текстом]`
+          pamyatka = answer ? `\n\n[окно: владелец нажал вариант ответа на вопрос id=${vOtv.id}. Продолжи по выбранному ответу.]`
+            : `\n\n[окно: это ответ на вопрос id=${vOtv.id}. В этом же ходе: решение — в задача.md и letopisec.py decision; вопрос закрыт — vopros snyat; закрыт частично — vopros zadat с суженным текстом]`
         }
         const content = (files.length
           ? `${text}\n\nВложения из окна (открой их Read):\n${files.map((n) => join(FILES, n)).join('\n')}`.trim()
           : text) + (localFiles.length ? '\n\nЛокальные файлы, которыми пользователь поделился по пути (без загрузки; читай с диска):\n' + localFiles.map(f => JSON.stringify({ path: f.path, name: f.name, size: f.size })).join('\n') : '') + pamyatka
         let receipt
         if (provider) receipt = await provider.enqueue(content, files.filter(name => /\.(png|jpe?g|webp|gif|bmp)$/i.test(name)).map(name => join(FILES, name)),
-          provider.status().provider === 'direct' ? { ...data.taskContext, clientMessageId: data.clientMessageId, sentAt } : data.taskContext)
+          provider.status().provider === 'direct' ? { ...data.taskContext, clientMessageId: answer?.question.id ?? data.clientMessageId,
+            sentAt, deferDispatch: true, files, chronicleText: text, chronicleLocalFiles: localFiles.map(file => file.name) } : data.taskContext)
         else if (PUT === 'ochered') { ochered.push(content); razbudit() }
         else await mcp.notification({ method: 'notifications/claude/channel', params: { content, meta: { chat_id: 'okno' } } })
         // id телефона помнит сам мост — иначе при поставщике не-direct (его проверка
         // контекста чужих полей не берёт) запись шла без clientMessageId и пузырь «жду» на телефоне не снимался.
-        const clientMessageId = data.clientMessageId || undefined   // формат уже проверен выше (UUID)
+        const clientMessageId = answer?.question.id ?? data.clientMessageId
         const historyText = text + (localFiles.length ? '\n\n' + localFiles.map(f => `Файл на компьютере (без загрузки): ${f.name} · ${f.size} байт\n\`${f.path}\``).join('\n') : '')
         await remember('ty', historyText, files, null, { sentAt, clientMessageId, ...receipt, ...(receipt?.clientMessageId ? {} : { clientMessageId }) })
-        return json(res, 200, { ok: true, sentAt: receipt?.sentAt ?? sentAt,
+        if (vOtv) vOtv.otvechen = Date.now()
+        const dismissed = new Set(!answer ? openChoices.filter(q => q !== vOtv && !q.otvechen &&
+          !answeringQuestions.has(q.id) && (!receipt?.duplicate || q.at < receipt.acceptedAt)) : [])
+        if (dismissed.size) state.voprosy = state.voprosy.filter(q => !dismissed.has(q))
+        if (vOtv || dismissed.size) await sohranitVoprosy?.()
+        // Flush the durable receipt before launching the executor or its availability probes.
+        const dispatch = () => provider?.dispatchQueued?.(receipt?.messageId)
+        res.once('finish', dispatch)
+        res.once('close', dispatch)
+        if (res.destroyed) { dispatch(); return }
+        return json(res, 200, { ok: true, sentAt: receipt?.sentAt ?? sentAt, acceptedAt: receipt?.acceptedAt ?? Date.now(),
           ...(receipt?.messageId && { messageId: receipt.messageId, state: receipt.state }) })
-      }
-      // «Фокус»: закрыть или поправить задачу прямо из окна — без Claude и без лимитов
-      
-      
-      
-      
-      // кнопки виджета в окне: «Оставить», «вернуть как было», «Убрать», разрешение источника
-      if (url.pathname === '/vidzhet') {
-        const imya = String(data.imya || '')
-        const r = data.deystvie === 'ostavit' ? await vid.ostavit(imya)
-          : data.deystvie === 'otkat' ? await vid.otkat(imya)
-          : data.deystvie === 'ubrat' ? await vid.ubrat(imya)
-          : data.deystvie === 'razreshit' ? await vid.razreshit(imya, String(data.host || ''), data.da === true)
-          : { ok: false }
-        return json(res, r.ok ? 200 : 400, r)
-      }
-      if (url.pathname === '/otzyvy/report') {
-        if (!otz.vkl) return json(res, 503, { error: 'Обратная связь в этой копии не настроена' })
-        const text = String(data.text || '').trim(), kind = String(data.kind || '')
-        if (!text || text.length > 7000 || !['idea','bug','improvement'].includes(kind)) return json(res, 400, { error: 'Выбери тип и напиши сообщение до 7000 символов' })
-        const rawFiles = Array.isArray(data.files) ? data.files : []
-        const resolved = []
-        for (const item of rawFiles) {
-          const fid = String(item?.id || '')
-          if (!fid || safeFeedbackName(fid, 200) !== fid) return json(res, 400, { error: 'Некорректное имя вложения' })
-          const p = join(OTZ_FILES, fid)
-          let st
-          try { st = await stat(p) } catch { return json(res, 400, { error: 'Загруженное вложение не найдено' }) }
-          if (!st.isFile()) return json(res, 400, { error: 'Загруженное вложение не найдено' })
-          resolved.push({ path: p, name: safeFeedbackName(item?.name || fid) || fid, size: st.size })
-        }
-        if (resolved.length) {
-          const filesCheck = validateFeedbackFiles(resolved)
-          if (!filesCheck.ok) return json(res, filesCheck.status || 400, { error: filesCheck.error })
-        }
-        const label = { idea: 'Пожелание', bug: 'Ошибка', improvement: 'Моя доработка' }[kind]
-        try {
-          await otz.otchet(label + '\n\n' + text, '', resolved)
-          await Promise.all(resolved.map(f => unlink(f.path).catch(() => {})))
-          return json(res, 200, { ok: true })
-        } catch (error) {
-          return json(res, 502, { error: error?.userMessage || 'Не удалось подтвердить отправку. Автоматического повтора нет.' })
-        }
-      }
-      if (url.pathname === '/otzyvy/soglasie') {
-        await otz.soglasie(data.da === true)
-        return json(res, 200, await otz.sostoyanie())
-      }
-      if (url.pathname === '/press') {
-        const r = await nazhat(String(data.cmd || ''))
-        return json(res, r.ok ? 200 : r.code, r)
-      }
-      if (url.pathname === '/dokument') {   // владелец убрал документ в архив или вернул
-        const d = doki[String(data.put || '')]
-        if (!d) return json(res, 404, { oshibka: 'нет такого документа' })
-        d.arhiv = !!data.arhiv
-        await sohranitDoki(); push('doki', dokSpisok())
-        return json(res, 200, { ok: true })
-      }
-      if (url.pathname === '/vopros-snyat') {   // владелец сам убрал вопрос из окна
-        state.voprosy = state.voprosy.filter((v) => v.id !== String(data.id || ''))
-        sohranitVoprosy()
-        return json(res, 200, { ok: true })
-      }
-      if (url.pathname === '/verdict') {
-        const id = String(data.id || '')
-        const ask = state.asks[id]
-        if (!ask) return json(res, 404, { ok: false })
-        delete state.asks[id]
-        if (id.startsWith('otchet-')) {
-          push('asked', { id })
-          let text = data.allow ? 'отчёт ушёл разработчикам' : 'владелец не стал отправлять отчёт'
-          if (data.allow) try { text = await otz.otchet(ask.preview) } catch (e) { text = 'отчёт не ушёл: ' + e.message }
-          push('say', { text })
-          return json(res, 200, { ok: true })
-        }
-        if (provider?.permission) await provider.permission(id, !!data.allow)
-        else await mcp.notification({ method: 'notifications/claude/channel/permission', params: { request_id: id, behavior: data.allow ? 'allow' : 'deny' } })
-        push('asked', { id })
-        return json(res, 200, { ok: true })
       }
     }
     res.writeHead(404); res.end()
@@ -551,11 +566,17 @@ const server = http.createServer(async (req, res) => {
     log('ошибка запроса', url.pathname, e.message)
     otz.sobytie('oshibka', bezPutey(`${dlyaOtzyva(url.pathname)}: ${e.message}`))
     json(res, [400, 413].includes(e.status) ? e.status : 500, { ok: false, error: e.message })
+  } finally {
+    if (questionInFlight) answeringQuestions.delete(questionInFlight)
   }
 })
 server.on('error', (e) => {
   log('окно не поднялось:', e.code === 'EADDRINUSE' ? `порт ${PORT} занят (второй мост уже запущен?)` : e.message)
   if (EXTERNAL) { provider.close(); process.exit(1) }
+})
+server.once('close', () => {
+  clearInterval(helperRefresh)
+  if (chatSearchInstance && chatSearchInstance !== chatSearch) chatSearchInstance.close?.()
 })
 server.listen(PORT, HOST, () => log(`окно: http://${HOST}:${PORT}  репо: ${REPO}`))
 return server

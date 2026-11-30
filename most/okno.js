@@ -1,28 +1,60 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let phase='idle',golosPlaying=false;const PH={idle:['готова','#00e5ff'],think:['думает','#c77dff'],work:['работает','#ffb547'],speak:['говорит','#00e5ff'],ask:['ждёт да','#5affc8'],stop:['стоп','#ff5a7a']};
+let phase='idle',golosPlaying=false;const PH={idle:['готова','#4cd99b'],think:['думает','#e5b55c'],work:['работает','#e5b55c'],compact:['Сжимаю контекст текущей сессии','#7ec8e3'],speak:['говорит','#7ec8e3'],ask:['ждёт да','#f5b841'],stalled:['зависание','#ff8c38'],stop:['стоп','#ff5a6e']};
 let themeAccentRgb='0,229,255';
-function syncThemeColors(){const css=getComputedStyle(document.documentElement),accent=css.getPropertyValue('--accent').trim();if(!/^#[0-9a-f]{6}$/i.test(accent))return;themeAccentRgb=css.getPropertyValue('--accent-rgb').trim()||themeAccentRgb;PH.idle[1]=PH.speak[1]=accent;PH.work[1]=css.getPropertyValue('--amber').trim()||PH.work[1];PH.ask[1]=css.getPropertyValue('--green').trim()||PH.ask[1]}
+function syncThemeColors(){const css=getComputedStyle(document.documentElement),accent=css.getPropertyValue('--accent').trim(),green=css.getPropertyValue('--green').trim(),amber=css.getPropertyValue('--amber').trim();if(!/^#[0-9a-f]{6}$/i.test(accent))return;themeAccentRgb=css.getPropertyValue('--accent-rgb').trim()||themeAccentRgb;PH.idle[1]=/^#[0-9a-f]{6}$/i.test(green)?green:(document.documentElement.dataset.theme==='light'?'#2a8f63':'#4cd99b');PH.speak[1]=accent;PH.work[1]=/^#[0-9a-f]{6}$/i.test(amber)?amber:PH.work[1];PH.think[1]=PH.work[1];PH.ask[1]=document.documentElement.dataset.theme==='light'?'#b57410':'#f5b841';PH.stalled[1]='#ff8c38';PH.stop[1]='#ff5a6e';window.coreIndicator?.notify?.()}
 document.addEventListener('dzhinni-theme-change',syncThemeColors);syncThemeColors();
 const live={processes:{},asks:{},panels:{}};
 let providerState={provider:'claude'};
-let lastDraft='';function renderProvider(p){if(!p)return;providerState=p;window.renderEngine(p);window.syncComposerQueue?.(p);renderZamer();faza();const d=p.busy&&p.task?.draft?.text||'';if(d!==lastDraft){lastDraft=d;try{renderChat()}catch{}}}
+let lastDraft='',lastQueuedSig='';function renderProvider(p){if(!p)return;providerState=p;window.renderEngine(p);window.syncComposerQueue?.(p,chat);renderZamer();renderSpendPage();faza();window.coreIndicator?.notify?.();const qSig=((p.queuedItems||[]).map(x=>x.id).join(',')+'|'+(p.hiddenChatIds||[]).join(','));const d=p.busy&&p.task?.draft?.text||'';if(d!==lastDraft||qSig!==lastQueuedSig){lastDraft=d;lastQueuedSig=qSig;try{renderChat()}catch{}}}
+function renderSpendPage(){
+ const page=$('#vSpend');
+ if(!page||page.hidden)return;
+ const spend=providerState.tokenSpend;
+ $('#spendEmpty').hidden=Boolean(spend);
+ $('#spendSummary').hidden=!spend;
+ if(!spend)return;
+ const format=value=>Number.isFinite(value)?value.toLocaleString('ru-RU'):'—';
+ const total=row=>[row?.input,row?.output,row?.cached].some(Number.isFinite)
+  ?`Вход ${format(row.input)} · выход ${format(row.output)} · из кэша ${format(row.cached)}`:'Замера пока нет';
+ const background=row=>row?.calls
+  ?`Вызовов: ${format(row.calls)} · ${total(row)}${row.measured<row.calls?' · данные частичные':''}`
+  :'Запусков в журнале сегодня нет';
+ const service=spend.lastTurn?.serviceChars;
+ $('#spendLastTurn').textContent=total(spend.lastTurn);
+ $('#spendService').textContent=Number.isFinite(service)?`≈ ${format(Math.ceil(service/3.5))} токенов · оценка`:'Замера пока нет';
+ const before=spend.lastTurn?.serviceBeforeChars;
+ if(Number.isFinite(before)&&Number.isFinite(service)&&before>service)$('#spendService').textContent+=` · ${format(before)} → ${format(service)} знаков`;
+ $('#spendChronicle').textContent=background(spend.chronicle);
+ $('#spendHelpers').textContent=background(spend.helpers);
+}
 async function codexAction(action){try{renderProvider(await post('/codex/'+action,{}))}catch{$('#codexError').hidden=false;$('#codexError').textContent='Не удалось проверить исполнителя.'}}
 $('#codexLogin').onclick=()=>codexAction('login');$('#codexDevice').onclick=()=>codexAction('login-device');$('#codexCheck').onclick=()=>codexAction('status');$('#codexRetry').onclick=()=>codexAction('retry');
-function setPhase(p,label){phase=p;$('#phase').textContent=label||PH[p][0]}
+function setPhase(p,label){phase=p;$('#phase').textContent=label||PH[p][0];window.coreIndicator?.notify?.()}
 // перерисовка раз в минуту заново проигрывала анимацию появления сводок — «панель дёргается»; рисуем только изменившееся
 const setHTML=(el,h)=>{if(el._h===h)return false;el._h=h;el.innerHTML=h;return true};
 // фаза ядра — из фактов, а не из того, кто последним позвал setPhase: «думает» висело, когда кончился лимит
 let sentAt=0;
 function limitKonchilsya(){if(providerState.provider==='direct'){const row=(providerState.availability||[]).find(row=>row.executor===providerState.executor);return row?.observation?.quota?.state==='exhausted'?'Лимиты выбранной нейросети исчерпаны':''}const now=Date.now();for(const[l,o]of[['лимит 5 часов',zamer?.pyat],['недельный лимит',zamer?.nedelya]])
  if(o&&o.procent>=100&&o.sbros>now)return `${l} кончился, до ${new Date(o.sbros).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}`;return ''}
-function faza(){window.updateChatActivity?.();if(golosPlaying)return setPhase('speak');if(Object.keys(live.asks).length)return setPhase('ask');
+function faza(){window.updateChatActivity?.();
+ const compaction=providerState.contextCompaction;
+ if(providerState.provider==='direct'&&compaction?.state==='running'){
+  return setPhase('compact',providerState.waiting);
+ }
+ if(golosPlaying)return setPhase('speak');if(Object.keys(live.asks).length)return setPhase('ask');
  const h=hodL.at(-1),posle=h?h.at:0,lim=limitKonchilsya(),zhdyot=Date.now()-sentAt;
  // Причина ожидания — в шапку, а не только в меню: «молчит» без причины пользователь уже видел.
  const zh=providerState?.provider==='direct'&&!busy()?String(providerState.waiting||''):'';
  if(h&&h.oshibka&&posle>=sentAt-1000&&(Date.now()-posle<30*60e3||lim))return setPhase('stop',h.oshibka);
- if(busy()||Object.values(live.processes).some(p=>p.progress<100&&!p.stoit))return setPhase('work',
-   providerState?.provider==='direct'&&providerState.readOnly?'отвечает без записи':undefined);
+ if(busy()||Object.values(live.processes).some(p=>p.progress<100&&!p.stoit)){
+  const connected=document.getElementById('dLink')?.classList.contains('on');
+  const startedMs=Date.parse(providerState?.task?.started_at)||0;
+  const lastEvAt=(h&&!h.konec?h.at:0)||startedMs;
+  const silentMs=busy()&&lastEvAt?Math.max(0,Date.now()-lastEvAt):0;
+  if(busy()&&connected&&providerState?.task?.stalled)return setPhase('stalled','возможен затык');
+  return setPhase('work',providerState?.provider==='direct'&&providerState.readOnly?'отвечает без записи':undefined);
+ }
  if(zh)return setPhase('stop',zh.length>70?zh.slice(0,69)+'…':zh);
  if(sentAt>posle){if(lim)return setPhase('stop',lim);return zhdyot<180e3?setPhase('think'):setPhase('stop','молчит — сессия не отвечает')}
  setPhase('idle')}
@@ -63,7 +95,7 @@ const toBottom=()=>{const l=$('#clog');l.scrollTop=l.scrollHeight};
 {const l=$('#clog');let stick=true;l.addEventListener('scroll',()=>{stick=l.scrollHeight-l.scrollTop-l.clientHeight<40});new ResizeObserver(()=>{if(stick)toBottom()}).observe(l)}
 // полоса прокрутки у блока — только когда содержимое правда не влезает; пара пикселей запаса не в счёт
 //
-{const fit=el=>{el.style.overflowY=el.scrollHeight-el.clientHeight>8?'auto':'hidden'};
+{const fit=el=>{if(el.closest('.w[data-w=zamer]')||el.classList.contains('chatw'))return;el.style.overflowY=el.scrollHeight-el.clientHeight>8?'auto':'hidden'};
  const ro=new ResizeObserver(es=>es.forEach(e=>fit(e.target)));
  const watch=()=>document.querySelectorAll('.w>.panel,.w>.stack').forEach(el=>{if(!el._fit){el._fit=1;ro.observe(el);
   new MutationObserver(()=>fit(el)).observe(el,{childList:true,subtree:true,characterData:true})}fit(el)});
@@ -78,7 +110,7 @@ function applyLayout(L){Object.values(W).forEach(w=>pool.append(w));main.innerHT
    if(id==='row'){const r=mkRow(h||1);for(const[i,g,st]of row||[]){if(i==='st'){const s=mkStack(g||1);for(const[j,hj]of st||[])put(s,j,hj);r.append(s)}else put(r,i,g)}c.append(r)}else put(c,id,h)}main.append(c)}
  if(!main.children.length)main.append(mkCol(1));tidyRows();
  for(const id in W)if(!used.has(id)){W[id].style.flexGrow=1;main.lastElementChild.append(W[id])} // блок, которого не было в сохранённой раскладке
- markVoid();if(!edit)dropVoid();renderTray();toBottom()}
+ markVoid();if(!edit)dropVoid();renderTray();const cg=$('#clog');if(cg&&(!cg.dataset.pokazan||vnizu(cg)))toBottom()}
 const gr=el=>+(+el.style.flexGrow||1).toFixed(3);
 const readLayout=()=>({cols:[...main.children].map(c=>({w:gr(c),items:kids(c).map(w=>w.classList.contains('lrow')?['row',gr(w),[...w.children].filter(x=>x.matches('.w,.lst')).map(x=>x.classList.contains('lst')?['st',gr(x),[...x.children].filter(y=>y.matches('.w')).map(y=>[y.dataset.w,gr(y)])]:[x.dataset.w,gr(x)])]:[w.dataset.w,gr(w)])})),hidden:[...pool.children].map(w=>w.dataset.w)});
 function saveLayout(){fillLayout();try{localStorage.setItem('dzh-layout',JSON.stringify(readLayout()))}catch{}}
@@ -90,22 +122,74 @@ $('#tray').onclick=e=>{const b=e.target.closest('[data-add]');if(!b)return;const
  if(clientInterface&&!clientWidgets.has(b.dataset.add))return;
  const c=cols.find(c=>c.classList.contains('void'))||cols.reduce((a,b)=>kids(a).length<=kids(b).length?a:b);
  w.style.flexGrow=1;c.append(w);markVoid();renderTray();saveLayout();toBottom()};
-function setEdit(on){edit=on;document.body.classList.toggle('edit',on);$('#edbar').hidden=!on;$('#bEdit').classList.toggle('on',on);
- if(on){setView('map');renderTray()}else{dropVoid();saveLayout()}}
-$('#bEdit').onclick=()=>setEdit(!edit);$('#eDone').onclick=()=>setEdit(false);
+const editBrush=$('#bEdit'),layoutTools=$('#bLayoutTools'),editPanel=$('#edbar');
+const layoutAnchor=document.documentElement.dataset.client==='true'?editBrush:layoutTools;
+let activeGestureCancel=null;
+function setEdit(on){
+ if(edit===on)return;
+ if(!on&&activeGestureCancel){activeGestureCancel(true);activeGestureCancel=null}
+ edit=on;
+ document.body.classList.toggle('edit',on);
+ editBrush.classList.toggle('on',on);
+ editBrush.setAttribute('aria-pressed',String(on));
+ if(on){
+  if($('#vMap').hidden)setView('map');
+  renderTray();
+ }else{
+  if(editPanel.matches(':popover-open'))editPanel.hidePopover();
+  dropVoid();
+  saveLayout();
+ }
+}
+editBrush.onclick=()=>{
+ setEdit(!edit);
+ if(edit&&layoutAnchor===editBrush)editPanel.showPopover({source:editBrush});
+};
+$('#eDone').onclick=()=>{setEdit(false);editBrush.focus()};
+layoutTools.addEventListener('click',()=>{if(!edit)setEdit(true)});
+editPanel.addEventListener('toggle',()=>{
+ const open=editPanel.matches(':popover-open');
+ layoutAnchor.setAttribute('aria-expanded',String(open));
+ if(!open)return;
+ const rect=layoutAnchor.getBoundingClientRect();
+ editPanel.style.left=Math.max(8,Math.min(rect.right-editPanel.offsetWidth,innerWidth-editPanel.offsetWidth-8))+'px';
+ editPanel.style.top=Math.max(8,Math.min(rect.bottom+6,innerHeight-editPanel.offsetHeight-8))+'px';
+});
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape'||event.defaultPrevented||!edit||activeGestureCancel||document.querySelector('[popover]:popover-open,#vdlg.open'))return;
+ setEdit(false);
+ editBrush.focus();
+});
 $('#eReset').onclick=()=>{applyLayout(DEF);saveLayout();window.resetChatSplit?.()};
 $('#eCol').onclick=()=>{if(main.children.length<5){main.append(mkCol(1));markVoid()}};
 main.addEventListener('click',e=>{const b=e.target.closest('[data-hide]');if(!b||!edit)return;pool.append(b.closest('.w'));tidyRows();markVoid();renderTray();saveLayout()});
-main.addEventListener('pointerdown',e=>{if(!edit||e.button!==0||e.target.closest('[data-hide],[data-izm]'))return;
+main.addEventListener('pointerdown',e=>{if(!edit||e.button!==0||activeGestureCancel||e.target.closest('[data-hide],[data-izm]'))return;
  const r=e.target.closest('.ry,.rx,.rxw');if(r)return split(e,r,r.classList.contains('ry'));
- const w=e.target.closest('.w');if(w)drag(e,w)});
+ const handle=e.target.closest('.wh');if(handle)drag(e,handle.closest('.w'))});
 // умные направляющие, как в Canva: граница липнет к краю соседнего блока, а размер — к размеру соседа
 // той же породы (колонка к колонке, блок к блоку); с чем совпало — показывают линия или пунктир с подписью
 const LIP=6,guide=document.createElement('div'),gtip=document.createElement('div');guide.className='guide';gtip.className='gtip';document.body.append(guide,gtip);
+const isVisibleBox=el=>Boolean(el)&&getComputedStyle(el).display!=='none';
+const layoutKids=box=>[...box.children].filter(x=>x.matches('.lcol,.lrow,.lst,.w')&&isVisibleBox(x));
+function minBoxSize(el,vert){
+ const cs=getComputedStyle(el);
+ let floor=parseFloat(vert?cs.minHeight:cs.minWidth)||0;
+ if(el.matches('.lcol,.lst')){
+  const ch=layoutKids(el),gap=parseFloat(cs.rowGap||cs.gap)||0;
+  if(vert&&ch.length)floor=Math.max(floor,ch.reduce((s,c)=>s+minBoxSize(c,true),0)+gap*(ch.length-1));
+  else if(!vert&&ch.length)floor=Math.max(floor,...ch.map(c=>minBoxSize(c,false)));
+ }else if(el.matches('.lrow')){
+  const ch=layoutKids(el),gap=parseFloat(cs.columnGap||cs.gap)||0;
+  if(vert&&ch.length)floor=Math.max(floor,...ch.map(c=>minBoxSize(c,true)));
+  else if(!vert&&ch.length)floor=Math.max(floor,ch.reduce((s,c)=>s+minBoxSize(c,false),0)+gap*(ch.length-1));
+ }
+ return Math.max(floor,vert?64:(el.classList.contains('lcol')?160:120));
+}
 function lipkie(a,b,vert,sum){const A=a.getBoundingClientRect(),B=b.getBoundingClientRect(),st=vert?A.top:A.left,gap=(vert?B.top:B.left)-(vert?A.bottom:A.right),out=[];
  const kol=a.classList.contains('lcol');
- for(const el of main.querySelectorAll('.lcol,.lrow,.lst,.w')){if(el===a||el===b||a.contains(el)||b.contains(el)||el.contains(a))continue;
-  const q=el.getBoundingClientRect(),s=vert?q.top:q.left,en=vert?q.bottom:q.right;
+ for(const el of main.querySelectorAll('.lcol,.lrow,.lst,.w')){if(el===a||el===b||a.contains(el)||b.contains(el)||el.contains(a)||!isVisibleBox(el))continue;
+  const q=el.getBoundingClientRect();if(!q.width&&!q.height)continue;
+  const s=vert?q.top:q.left,en=vert?q.bottom:q.right;
   out.push({na:en-st,line:en},{na:s-gap-st,line:s}); // край к краю: конец «a» или начало «b» на линии соседа
   if(kol===el.classList.contains('lcol'))out.push({na:en-s,el,who:a},{na:sum-(en-s),el,who:b})} // размер как у соседа
  return out}
@@ -114,34 +198,56 @@ function pokazatGuide(c,a,b,vert,ev){guidesOff();if(!c)return;const M=main.getBo
  if(c.line!=null){Object.assign(guide.style,vert?{top:c.line-1+'px',left:M.left+'px',width:M.width+'px',height:'2px'}:{left:c.line-1+'px',top:M.top+'px',height:M.height+'px',width:'2px'});guide.className='guide on';return}
  c.el.classList.add('gmatch');c.who.classList.add('gmatch');
  const imya=c.el.dataset.t?`«${c.el.dataset.t}»`:c.el.classList.contains('lcol')?'соседней колонки':'соседнего ряда';
- gtip.textContent=`${vert?'высота':'ширина'} как у ${imya}`;Object.assign(gtip.style,{display:'block',left:ev.clientX+14+'px',top:ev.clientY+14+'px'})}
+ gtip.textContent=`${vert?'высота':'ширина'} как у ${imya}`;gtip.style.display='block';
+ gtip.style.left=Math.max(8,Math.min(ev.clientX+14,innerWidth-gtip.offsetWidth-8))+'px';
+ gtip.style.top=Math.max(8,Math.min(ev.clientY+14,innerHeight-gtip.offsetHeight-8))+'px'}
 // граница: меняются только два соседа, сумма их долей не меняется — остальные блоки стоят на месте
 function split(e,h,vert){let a=h.parentElement;
- if(vert){const p=a.parentElement;if(p.classList.contains('lst')&&!a.nextElementSibling)a=p.parentElement; // нижний блок стопки меняет высоту всего ряда
-  else if(p.classList.contains('lrow'))a=p} // высоту блока в ряду меняет весь ряд
- const b=a.nextElementSibling;if(!b||b.classList.contains('wph'))return;e.preventDefault();
- const sz=el=>vert?el.getBoundingClientRect().height:el.getBoundingClientRect().width,MIN=vert?64:a.parentElement.classList.contains('lrow')?120:240; // 240 = min-width колонки в CSS
+ if(vert){const p=a.parentElement;if(p.classList.contains('lst')){const list=layoutKids(p),idx=list.indexOf(a);if(idx<0||idx===list.length-1)a=p.parentElement}
+  else if(p.classList.contains('lrow'))a=p}
+ const parentSibs=layoutKids(a.parentElement),idx=parentSibs.indexOf(a);
+ const b=idx>=0?parentSibs[idx+1]:null;if(!b||b.classList.contains('wph'))return;e.preventDefault();
+ const sz=el=>vert?el.getBoundingClientRect().height:el.getBoundingClientRect().width;
  // доли соседей — в пикселях: колонка, упёртая в min-width, иначе сдвигает чужие, и «ширина как у соседа» выходила неравной
- {const sib=[...a.parentElement.children].filter(x=>x.matches('.lcol,.lrow,.lst,.w')),px=sib.map(sz),sr=px.reduce((s,v)=>s+v,0)/px.length;
-  sib.forEach((x,i)=>x.style.flexGrow=+(px[i]/sr).toFixed(4))} // ~1, как в раскладке по умолчанию
- const sa=sz(a),sb=sz(b),G=(+a.style.flexGrow)+(+b.style.flexGrow),p0=vert?e.clientY:e.clientX;
- h.classList.add('on');h.setPointerCapture(e.pointerId);const cands=lipkie(a,b,vert,sa+sb);
- const mv=ev=>{let na=Math.min(Math.max(sa+(vert?ev.clientY:ev.clientX)-p0,MIN),sa+sb-MIN),best=null;
-  for(const c of cands){const d=Math.abs(c.na-na);if(d<=LIP&&c.na>=MIN&&c.na<=sa+sb-MIN&&(!best||d<best.d))best={...c,d}}
-  if(best)na=best.na;a.style.flexGrow=G*na/(sa+sb);b.style.flexGrow=G*(sa+sb-na)/(sa+sb);pokazatGuide(best,a,b,vert,ev)};
- const up=()=>{guidesOff();h.classList.remove('on');h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);saveLayout()};
- h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up)}
+ {const px=parentSibs.map(sz),sr=px.reduce((s,v)=>s+v,0)/px.length;
+  if(!(sr>0))return;
+  parentSibs.forEach((x,i)=>x.style.flexGrow=Math.max(0.01,+(px[i]/sr).toFixed(4)))}
+ const sa=sz(a),sb=sz(b),total=sa+sb;if(!(total>0))return;
+ const minA=minBoxSize(a,vert),minB=minBoxSize(b,vert);
+ const lo=Math.min(minA,total/2),hi=Math.max(lo,total-minB);
+ const origA=+a.style.flexGrow,origB=+b.style.flexGrow,G=origA+origB,p0=vert?e.clientY:e.clientX;
+ h.classList.add('on');document.body.classList.add('resizing');
+ try{h.setPointerCapture(e.pointerId)}catch{}
+ const cands=lipkie(a,b,vert,total);let done=false;
+ const mv=ev=>{let na=Math.min(Math.max(sa+(vert?ev.clientY:ev.clientX)-p0,lo),hi),best=null;
+  for(const c of cands){const d=Math.abs(c.na-na);if(d<=LIP&&c.na>=lo&&c.na<=hi&&(!best||d<best.d))best={...c,d}}
+  if(best)na=best.na;
+  a.style.flexGrow=Math.max(0.01,+(G*na/total).toFixed(4));
+  b.style.flexGrow=Math.max(0.01,+(G*(total-na)/total).toFixed(4));
+  pokazatGuide(best,a,b,vert,ev)};
+ const finish=(canceled=false)=>{if(done)return;done=true;if(activeGestureCancel===finish)activeGestureCancel=null;
+  guidesOff();h.classList.remove('on');document.body.classList.remove('resizing');
+  try{if(h.hasPointerCapture?.(e.pointerId))h.releasePointerCapture(e.pointerId)}catch{}
+  h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',onUp);h.removeEventListener('pointercancel',onCancel);h.removeEventListener('lostpointercapture',onUp);
+  window.removeEventListener('blur',onCancel);document.removeEventListener('keydown',onKey,true);
+  if(canceled){a.style.flexGrow=origA;b.style.flexGrow=origB}else saveLayout()};
+ const onUp=()=>finish(false),onCancel=()=>finish(true);
+ const onKey=ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();finish(true)}};
+ activeGestureCancel=finish;
+ h.addEventListener('pointermove',mv);h.addEventListener('pointerup',onUp);h.addEventListener('pointercancel',onCancel);h.addEventListener('lostpointercapture',onUp);
+ window.addEventListener('blur',onCancel);document.addEventListener('keydown',onKey,true)}
 // блок: едет за мышью, на его месте рамка-заглушка; отпустил — встаёт туда, где заглушка.
 // Поднёс к левому или правому краю другого блока (четверть ширины) — встают рядом, в один ряд.
 function drag(e,w){e.preventDefault();const r=w.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;
- const ph=document.createElement('div');ph.className='wph';ph.style.flexGrow=w.style.flexGrow||1;w.before(ph);
- Object.assign(w.style,{width:r.width+'px',height:r.height+'px',left:r.left+'px',top:r.top+'px'});w.classList.add('drag');document.body.append(w);
- let inRow=ph.parentElement.classList.contains('lrow');
+ const originParent=w.parentElement,originNext=w.nextSibling,originGrow=w.style.flexGrow||1;
+ const ph=document.createElement('div');ph.className='wph';ph.style.flexGrow=originGrow;w.before(ph);
+ Object.assign(w.style,{width:r.width+'px',height:r.height+'px',left:r.left+'px',top:r.top+'px'});w.classList.add('drag');document.body.classList.add('resizing');document.body.append(w);
+ let inRow=ph.parentElement.classList.contains('lrow'),done=false;
  // заглушка сменила ряд на колонку или обратно — доля «высота/ширина» уже не та, начинаем с ровной
  const place=fn=>{fn();const now=ph.parentElement.classList.contains('lrow');if(now!==inRow){ph.style.flexGrow=1;inRow=now}ph.classList.toggle('side',now);tidyRows();markVoid()};
  const beside=(t,left)=>place(()=>{if(!t.parentElement.classList.contains('lrow')){const row=mkRow(t.style.flexGrow||1);t.before(row);t.style.flexGrow=1;row.append(t)}left?t.before(ph):t.after(ph)});
  // Объединение двух соседних колонок в общий ряд стопок с размещением блока на всю ширину под ними.
- const pod=(cL,cR)=>{if([cL,cR].some(c=>c.querySelector(':scope>.lrow')))return false;
+ const pod=(cL,cR)=>{if([cL,cR].some(c=>c.querySelector(':scope>.lrow')||!c.querySelector(':scope>.w')))return false;
   place(()=>{const gL=+cL.style.flexGrow||1,gR=+cR.style.flexGrow||1,row=mkRow(2);
    for(const[c,g]of[[cL,gL],[cR,gR]]){const s=mkStack(g);s.append(...[...c.children].filter(k=>k.matches('.w')));row.append(s)}
    cL.style.flexGrow=+(gL+gR).toFixed(4);ph.style.flexGrow=1;cL.append(row,ph);cR.remove()});return true};
@@ -151,7 +257,7 @@ function drag(e,w){e.preventDefault();const r=w.getBoundingClientRect(),dx=e.cli
   const col=cols.find(c=>{const q=c.getBoundingClientRect();return x>=q.left-12&&x<=q.right+12})||(x<cols[0].getBoundingClientRect().left?cols[0]:cols.at(-1));
   const t=kids(col).find(s=>{const q=s.getBoundingClientRect();return y>=q.top-7&&y<=q.bottom+7});
   if(!t){const sib=kids(col).find(s=>y<s.getBoundingClientRect().top);if(sib){if(sib.previousElementSibling!==ph)place(()=>sib.before(ph))}else if(col.lastElementChild!==ph)place(()=>col.append(ph));return}
-  const q=t.getBoundingClientRect(),top=y<q.top+q.height*.25,bot=y>q.bottom-q.height*.25;
+  const q=t.getBoundingClientRect();
   if(t.classList.contains('lrow')){ // в ряду: самый верх/низ — из ряда в колонку, середина ячейки — стопкой в ней, бока ячейки — место в ряду
    const kr=q.height*.12,cell=[...t.children].find(c=>c!==ph&&c.matches('.w,.lst')&&(r=>x>=r.left+r.width*.25&&x<=r.right-r.width*.25)(c.getBoundingClientRect()));
    if(y<q.top+kr){if(t.previousElementSibling!==ph)place(()=>t.before(ph))}else if(y>q.bottom-kr){if(t.nextElementSibling!==ph)place(()=>t.after(ph))}
@@ -164,9 +270,19 @@ function drag(e,w){e.preventDefault();const r=w.getBoundingClientRect(),dx=e.cli
   const edge=q.width*.25;
   if(x<q.left+edge)return beside(t,true);if(x>q.right-edge)return beside(t,false);
   if(y<q.top+q.height/2){if(t.previousElementSibling!==ph)place(()=>t.before(ph))}else if(t.nextElementSibling!==ph)place(()=>t.after(ph))};
- const up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);
-  w.classList.remove('drag');for(const k of['width','height','left','top'])w.style[k]='';w.style.flexGrow=ph.style.flexGrow;ph.replaceWith(w);tidyRows();markVoid();saveLayout();if(w===W.chat)toBottom()};
- addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)}
+ const finish=(canceled=false)=>{if(done)return;done=true;if(activeGestureCancel===finish)activeGestureCancel=null;
+  removeEventListener('pointermove',mv);removeEventListener('pointerup',onUp);removeEventListener('pointercancel',onCancel);
+  window.removeEventListener('blur',onUp);document.removeEventListener('keydown',onKey,true);
+  w.classList.remove('drag');document.body.classList.remove('resizing');
+  for(const k of['width','height','left','top'])w.style[k]='';
+  if(canceled&&originParent.isConnected){ph.remove();w.style.flexGrow=originGrow;originParent.insertBefore(w,originNext?.parentNode===originParent?originNext:null)}
+  else{w.style.flexGrow=ph.style.flexGrow;ph.replaceWith(w)}
+  tidyRows();markVoid();if(!canceled)saveLayout();if(w===W.chat)toBottom()};
+ const onUp=()=>finish(false),onCancel=()=>finish(true);
+ const onKey=ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();finish(true)}};
+ activeGestureCancel=finish;
+ addEventListener('pointermove',mv);addEventListener('pointerup',onUp);addEventListener('pointercancel',onCancel);
+ window.addEventListener('blur',onUp);document.addEventListener('keydown',onKey,true)}
 
 /* отрисовка */
 // «осталось ~N мин»: сколько ушло на сделанное, столько же в пропорции на остаток
@@ -186,15 +302,42 @@ function renderProcs(){if(!$('#procs')){faza();return}const a=Object.values(live
  faza()}
 /* лента хода: каждое действие сессии приходит от мода само */
 let hodL=[];const tm=t=>new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const tmRel=(at,start)=>{const d=Math.max(0,Math.floor(((Number(at)||0)-(Number(start)||0))/1000)),h=Math.floor(d/3600),m=Math.floor((d%3600)/60),s=d%60;return h>0?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')};
 const busy=()=>{if(providerState.provider!=='claude'&&typeof providerState.busy==='boolean')return providerState.busy;const h=hodL.at(-1);return !!h&&!h.konec&&Date.now()-h.at<120000};
 function renderHod(){if(!$('#hod')){faza();return}const a=hodL.slice(-7).reverse();
- setHTML($('#hod'),a.map((h,i)=>h.konec?`<div class="hl done"><b>${tm(h.at)}</b><span>${h.oshibka?'⛔ '+esc(h.oshibka):'✓ ответила, жду тебя'}</span></div>`:`<div class="hl${!i?' now':''}"><b>${tm(h.at)}</b><span>${esc(h.text)}</span></div>`).join(''));
+ let startAt=Date.parse(providerState?.task?.started_at);
+ if(!Number.isFinite(startAt)){let prev=-1;for(let j=hodL.length-2;j>=0;j--){if(hodL[j]?.konec){prev=j;break}}const first=hodL.slice(prev+1).find(x=>!x.konec&&x.at);startAt=first?first.at:(a.at(-1)?.at||Date.now())}
+ setHTML($('#hod'),a.map((h,i)=>h.konec?`<div class="hl done"><b title="${tm(h.at)}">${tmRel(h.at,startAt)}</b><span>${h.oshibka?'⛔ '+esc(h.oshibka):'✓ ответила, жду тебя'}</span></div>`:`<div class="hl${!i?' now':''}"><b title="${tm(h.at)}">${tmRel(h.at,startAt)}</b><span>${esc(h.text)}</span></div>`).join(''));
  if(!Object.keys(live.processes).length)setHTML($('#procs'),'');
  $('#nProc').textContent=a[0]&&!a[0].konec&&busy()?'работает':(Object.values(live.processes).filter(p=>p.progress<100&&!p.stoit).length||'');
  faza()}
 setInterval(()=>{if(!oknoMotion.active())return;if(hodL.length&&!busy())renderHod();else faza()},15000);
 // «Ждёт тебя»: сверху разрешения (ДА/НЕТ), ниже вопросы, ответа на которые я жду
+function renderChoiceQuestions(questions){
+ const host=$('#choiceQuestions');if(!host)return;
+ const active=questions.filter(q=>!q.otvechen&&Array.isArray(q.options)&&q.options.length);
+ host.hidden=!active.length;
+ if(!setHTML(host,active.map(q=>`<div class="choice-question" data-choice-id="${esc(q.id)}"><strong>Нужен твой ответ</strong><div>${esc(q.text)}</div><div class="choice-options">${q.options.map((label,index)=>`<button type="button" data-option="${index}">${esc(label)}</button>`).join('')}</div><button type="button" class="choice-skip" data-skip>Пропустить</button><div role="status"></div></div>`).join('')))return;
+ for(const card of host.children){
+  const buttons=[...card.querySelectorAll('button')],status=card.querySelector('[role=status]');
+  for(const button of buttons)button.onclick=async()=>{
+   const id=card.dataset.choiceId,skip=button.hasAttribute('data-skip');
+   buttons.forEach(item=>item.disabled=true);status.textContent=skip?'Закрываю вопрос…':'Отправляю ответ…';
+   try{
+    const result=await post('/say',skip?{questionDismiss:{id}}:{questionAnswer:{id,option:Number(button.dataset.option)}});
+    if(!result.ok)throw new Error(result.error||'Не удалось отправить ответ');
+    if(skip)live.voprosy=(live.voprosy||[]).filter(q=>q.id!==id);
+    else {
+     const question=(live.voprosy||[]).find(q=>q.id===id);
+     if(question)question.otvechen=Date.now();
+    }
+    renderChoiceQuestions(live.voprosy||[]);
+   }catch(error){status.textContent=error.message||'Нет связи. Можно повторить.';buttons.forEach(item=>item.disabled=false)}
+  };
+ }
+}
 function renderAsks(){const a=Object.values(live.asks),v=live.voprosy||[];$('#nAsk').textContent=(a.length+v.filter(q=>!q.otvechen).length)||'';
+ renderChoiceQuestions(v);
  setHTML($('#asks'),a.length||v.length?a.map(k=>`<div class="row" style="align-items:flex-start"><div class="grow">${esc(k.tool)}<div class="sub">${esc(k.what)}</div>${k.preview?`<pre class="pv">${esc(k.preview)}</pre>`:''}</div><button class="yes" data-id="${esc(k.id)}" data-v="1">ДА</button><button class="no" data-id="${esc(k.id)}" data-v="0">НЕТ</button></div>`).join('')
   +v.map(q=>`<div class="row" style="align-items:flex-start${q.otvechen?';opacity:.55':''}"><div class="grow">${q.otvechen?'✓':'❓'} ${esc(q.text)}<div class="sub">${q.otvechen?'ответ получен '+tm(q.otvechen)+', Джинни разбирает':'жду с '+new Date(q.at).toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})}</div></div><button class="yes" data-q="${esc(q.id)}" data-v="otv">ОТВЕТИТЬ</button><button class="no" data-q="${esc(q.id)}" data-v="snyat" title="Убрать: вопрос отпал">✕</button></div>`).join('')
   :'<div class="empty">Ничего не ждёт.</div>');
@@ -213,8 +356,7 @@ let chat=[],unread=0;const hm=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digi
 // Кто ответил на самом деле: подпись «Джинни» остаётся, исполнитель виден рядом.
 const OTVETCHIK={codex:'Codex',qoder:'Qoder',claude:'Claude',deepseek:'DeepSeek',opencode:'OpenCode',support:'разработчики'};
 const otKogo=m=>m.who==='ty'?'ты':'Джинни'+(m.engine?` · ${OTVETCHIK[m.engine]||m.engine}`:'');
-const IMG=/\.(png|jpe?g|gif|webp|bmp)$/i;
-const mFiles=fs=>fs&&fs.length?`<div class="mf">${fs.map(n=>{const u='/f/'+encodeURIComponent(n),short=n.replace(/^\d{8}-\d{6}-\d+-/,'');return IMG.test(n)?`<a href="${u}" target="_blank" title="${esc(short)}" style="padding:0;border:0"><img src="${u}" alt="${esc(short)}"></a>`:`<a href="${u}" target="_blank">📎 ${esc(short)}</a>`}).join('')}</div>`:'';
+const mFiles=chatAttachmentGallery;
 const vnizu=l=>l.scrollHeight-l.scrollTop-l.clientHeight<40;
 // кнопка ↓ по центру внизу переписки: видна, пока ты выше конца; нажал — плавно к последнему сообщению
 function strelka(l,n){const p=l.parentElement;let b=p.querySelector(':scope>.vniz');
@@ -288,8 +430,8 @@ async function otkrytFajl(put){const d=$('#chtec');d.hidden=false;$('#chtecPut')
  $('#chtecTelo').scrollTop=0}
 document.addEventListener('click',e=>{const a=e.target.closest('a.put');if(a){e.preventDefault();otkrytFajl(a.dataset.put)}});
 // картинка в карточке → крупно в чтеце
-document.addEventListener('click',e=>{const i=e.target.closest('img[data-uvel]');if(!i)return;const d=$('#chtec');d.hidden=false;
- $('#chtecPut').textContent=i.dataset.uvel;$('#chtecTelo').innerHTML=`<img src="${i.src}" alt="" style="max-width:100%;display:block;margin:0 auto">`});
+document.addEventListener('click',e=>{const i=e.target.closest('img[data-uvel]');if(!i)return;const path=i.dataset.uvel;
+ showChatImage(path,i.src,urlF(path,1),path.split(/[\\/]/).pop())});
 // Документы: всё, на что Джинни сослалась, — здесь; «в архив» убирает с глаз, в архиве — «вернуть»
 let doki=[],dokArh=false;
 const dnMes=t=>{const d=new Date(t);return d.toLocaleDateString('ru',{day:'numeric',month:'short'})+' '+hm(t)};
@@ -318,17 +460,26 @@ new ResizeObserver(()=>document.body.style.setProperty('--fh',$('footer').offset
 new ResizeObserver(()=>document.body.style.setProperty('--hh',$('header').offsetHeight+'px')).observe($('header'));
 document.addEventListener('click',e=>{const menu=$('#codexMenu');if(menu.open&&!menu.contains(e.target))menu.open=false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#codexMenu').open=false});
-new ResizeObserver(()=>document.body.style.setProperty('--eh',$('#edbar').offsetHeight+'px')).observe($('#edbar'));
+
 // своё окно (pywebview) глушит клавиши браузера — F5 и Ctrl+R делаем сами
 document.addEventListener('keydown',e=>{if(e.key==='F5'||(e.ctrlKey&&(e.key==='r'||e.key==='к'))){e.preventDefault();location.reload()}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(edit)setEdit(false);toggleHist(false);$('#otz')?.classList.remove('open');$('#quickNotes')?.classList.remove('open');if($('footer').classList.contains('big'))bigMode(false)}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){toggleHist(false);$('#otz')?.classList.remove('open');$('#quickNotes')?.classList.remove('open');if($('footer').classList.contains('big'))bigMode(false)}});
 
 // железо — своим блоком «Ноутбук»: градусы и нагрузка процессора и видеокарты, раз в 10 с
 const gradC=(c,zh,kr)=>c==null?'#4da3ff':c<zh?'#5affc8':c<kr?'#ffb547':'#ff5a7a';
 async function loadZhelezo(){let z;try{z=await (await fetch('/api/zhelezo')).json()}catch{return}const rows=[];
  rows.push({l:'Процессор',p:z.cpu.nagruzka??null,c:gradC(z.cpu.c,80,90),sub:z.cpu.c!=null?`${Math.round(z.cpu.c)}° · опасно с 90°`:'Датчик температуры недоступен'});
  if(z.ram){const g=b=>(b/2**30).toFixed(1);rows.push({l:'Оперативная память',p:z.ram.pc,c:z.ram.pc<75?'#5affc8':z.ram.pc<90?'#ffb547':'#ff5a7a',sub:`занято ${g(z.ram.zanyato)} из ${g(z.ram.vsego)} ГБ · свободно ${g(z.ram.vsego-z.ram.zanyato)} ГБ`})}
- if(z.gpu){const g=z.gpu,parts=[];if(g.spit)parts.push('спит');else if(Number.isFinite(g.c))parts.push(Math.round(g.c)+'°');if(Number.isFinite(g.pamyat)&&g.pamyatVsego>0)parts.push(`память ${g.pamyat}% (${(g.pamyatMb/1024).toFixed(1)} из ${(g.pamyatVsego/1024).toFixed(0)} ГБ)`);else if(Number.isFinite(g.pamyatMb)&&g.pamyatMb>0)parts.push(`видеопамять ${(g.pamyatMb/1024).toFixed(1)} ГБ`);else if(g.name)parts.push(g.name);rows.push({l:'Видеокарта',p:Number.isFinite(g.nagruzka)?g.nagruzka:null,c:gradC(g.c,75,85),sub:parts.join(' · ')||(g.name||'Активна')})}
+ if(z.gpu){
+  const g=z.gpu,parts=[];
+  if(Number.isFinite(g.pamyatMb)){
+   const used=(g.pamyatMb/1024).toFixed(1);
+   const total=g.pamyatVsego>0?` из ${(g.pamyatVsego/1024).toFixed(0)}`:'';
+   parts.push(`Видеопамять занята: ${used}${total} ГБ`);
+  }
+  if(g.spit)parts.push('спит');else if(Number.isFinite(g.c))parts.push(`${Math.round(g.c)} °C`);
+  rows.push({l:'Загрузка видеокарты',p:Number.isFinite(g.nagruzka)?g.nagruzka:null,c:gradC(g.c,75,85),sub:parts.join(' · ')||g.name||'Нет показаний'});
+ }
  }
 loadZhelezo();setInterval(()=>{if(oknoMotion.active())loadZhelezo()},10000);
 
@@ -356,8 +507,31 @@ loadZhelezo();setInterval(()=>{if(oknoMotion.active())loadZhelezo()},10000);
 
 
 /* поле ввода: растёт по тексту, ⤢ — большое */
-const grow=()=>{const q=$('#q');if($('footer').classList.contains('big'))return;q.style.height='auto';q.style.height=q.scrollHeight+'px'};
-function bigMode(on){$('footer').classList.toggle('big',on);$('#bBig').textContent=on?'⤡':'⤢';$('#q').style.height='';if(!on)grow();$('#q').focus();
+const composerDraftKey='dzh-composer-draft';
+let storedComposerDraft;
+try{
+ storedComposerDraft=localStorage.getItem(composerDraftKey)||'';
+ if(!$('#q').value)$('#q').value=storedComposerDraft;
+}catch{}
+const grow=()=>{
+ const q=$('#q'),text=q.value;
+ // Input, dictation and programmatic edits use grow(). Store the text before a reload can interrupt it.
+ if(text!==storedComposerDraft){
+  try{
+   if(text)localStorage.setItem(composerDraftKey,text);
+   else localStorage.removeItem(composerDraftKey);
+   storedComposerDraft=text;
+  }catch{}
+ }
+ if($('footer').classList.contains('big')){q.style.overflowY='';return;}
+ q.style.height='auto';
+ const maxH=parseFloat(getComputedStyle(q).maxHeight)||Infinity;
+ const h=Math.ceil(q.scrollHeight);
+ q.style.height=Math.min(h,maxH)+'px';
+ q.style.overflowY=h>maxH+1?'auto':'hidden';
+};
+grow();
+function bigMode(on){$('footer').classList.toggle('big',on);$('#bBig').textContent=on?'⤡':'⤢';$('#q').style.height='';$('#q').style.overflowY='';if(!on)grow();$('#q').focus();
  $('#hint').textContent=on?'Большое поле: Enter — новая строка, Ctrl+Enter — отправить, Esc — свернуть.':''}
 $('#bBig').onclick=()=>bigMode(!$('footer').classList.contains('big'));
 $('#q').addEventListener('input',grow);
@@ -376,10 +550,11 @@ async function loadState(){
  // «нажал F5 и всё пропало». История — первой: ошибка ниже в этой функции больше не оставляет окно без переписки.
  if(s.live?.chat&&s.live.chat.length>=chat.length){chat=s.live.chat.slice(-300);try{renderChat()}catch{}}
  renderProvider(s.provider);
+ if(s.workspace||s.provider?.workspace)window.updateWorkspaceUI?.(s.workspace||s.provider?.workspace,!!s.provider?.busy);
  $('#tRepo').textContent=s.repo.split(/[\\/]/).slice(-1)[0];
   // пока правишь — минутное обновление поле не сбивает
- 
- 
+
+
  const c=s.counts;$('#kv').innerHTML=[['живых задач',c.tasksLive],['навыков',c.skills],['механик',c.mech],['модулей механик',c.mechModules]].map(([a,b])=>`<div><label>${a}</label><span class="big">${b==null?'—':Number(b).toLocaleString('ru-RU')}</span></div>`).join('');
  s.live.processes.forEach(p=>live.processes[p.id]=p);s.live.asks.forEach(k=>live.asks[k.id]=k);live.voprosy=s.live.voprosy||[];s.live.panels.forEach(p=>live.panels[p.id]=p);
  renderProcs();renderAsks();renderPanels();if(s.live.said&&!$('#say').textContent)$('#say').textContent=s.live.said.text;
@@ -398,10 +573,10 @@ function connect(){
  es.addEventListener('voprosy',e=>{live.voprosy=JSON.parse(e.data);renderAsks()});
  es.addEventListener('doki',e=>{doki=JSON.parse(e.data);renderDoki()});
  es.addEventListener('asked',e=>{delete live.asks[JSON.parse(e.data).id];renderAsks()});
- es.addEventListener('chat',e=>{const m=JSON.parse(e.data);chat.push(m);chat=chat.slice(-300);if(m.who==='ya'&&!$('#hist').classList.contains('open')&&!chatOnMap())unread++;renderChat()});
+ es.addEventListener('chat',e=>{const m=JSON.parse(e.data);const idx=m.messageId?chat.findIndex(x=>x?.messageId===m.messageId):-1;if(idx>=0)chat.splice(idx,1);chat.push(m);if(idx>=0)chat.sort((a,b)=>(a?.at||0)-(b?.at||0));chat=chat.slice(-300);if(idx<0&&m.who==='ya'&&!$('#hist').classList.contains('open')&&!chatOnMap())unread++;renderChat()});
  es.addEventListener('zamer',e=>{zamer=JSON.parse(e.data);renderZamer()});
  es.addEventListener('hod',e=>{const h=JSON.parse(e.data);hodL.push(h);hodL=hodL.slice(-40);renderHod()});
- 
+
 }
 /* вложения: Ctrl+V скриншота, 📎, перетаскивание; файл сразу уезжает на мост, в сессию уходит путь */
 initializeChatComposer();
@@ -415,9 +590,18 @@ pervayaZagruzka(0);connect();
 
 
 function setView(view) {
-  if (![ 'map', 'none' ].includes(view) && !String(view).startsWith('p-')) view = 'map'
+  if (![ 'map', 'team', 'ist', 'spend', 'none' ].includes(view) && !String(view).startsWith('p-')) view = 'map'
   $('#vMap').hidden = view !== 'map'
   $('#tMap').classList.toggle('on', view === 'map')
+
+  $('#vTeam').hidden = view !== 'team'
+  $('#tTeam').classList.toggle('on', view === 'team')
+  $('#vIst').hidden = view !== 'ist'
+  $('#tIst').classList.toggle('on', view === 'ist' || view === 'spend')
+  $('#vSpend').hidden = view !== 'spend'
+  if (view === 'ist') loadIst(istDen)
+  if (view === 'spend') renderSpendPage()
+  if (view === 'team') window.loadNeuroTeam?.()
 
   if (view !== 'map' && edit) setEdit(false)
   try { localStorage.setItem('dzh-view', view) } catch {}
@@ -452,7 +636,9 @@ function setView(view) {
 
 
 
-$('#tMap').onclick=()=>setView('map');$('#tMap').onclick=()=>setView('map');
+$('#tMap').onclick=()=>setView('map');$('#tMap').onclick=()=>setView('map');if($('#tTeam'))$('#tTeam').onclick=()=>setView('team');$('#tIst').onclick=()=>setView('ist');$('#bIst').onclick=()=>setView('ist');
+$('#iSpend')?.addEventListener('click',()=>{setView('spend');$('#spendTitle').focus()});
+$('#spendBack')?.addEventListener('click',()=>{setView('ist');$('#iSpend').focus()});
 
 /* история работы: переписка, действия и ★-решения летописца по дням */
 let istDen='';
@@ -462,107 +648,7 @@ const plur=(n,a,b,c)=>{const m=n%10,k=n%100;return m===1&&k!==11?a:m>=2&&m<=4&&(
 
 
 
-
-
-
-
-
-
-const grp=(arr,key,last)=>{const m=new Map();for(const x of arr){const k=x[key]||last;if(!m.has(k))m.set(k,[]);m.get(k).push(x)}return[...m].sort((a,b)=>(a[0]===last)-(b[0]===last))};
-const lo=(...a)=>esc(a.filter(Boolean).join(' ').toLowerCase());
-
-
-// «Стройка навыков»: 12 сфер × 5 слоёв, маршрут сводной задачи, сырьё, ещё не разобранное на механики
-
-
-
-
-
-document.querySelectorAll('.chipf').forEach(b=>b.onclick=()=>{wf=b.dataset.f;document.querySelectorAll('.chipf').forEach(x=>x.classList.toggle('on',x===b));filterWiki()});
 function fillQ(t){const q=$('#q');q.value=t;grow();q.focus();q.setSelectionRange(t.length,t.length);$('#hint').textContent='Допиши, что нужно, и отправь.'}
-
-try{const v=localStorage.getItem('dzh-view');if(v==='proiz'||v==='obuch'||v==='wiki'||v==='ist'||v==='ostr'||v==='zdor')setView(v)}catch{}
-
-/* отзывы разработчикам: только в клиентской сборке */
-const VID={zapusk:'запуск',etap:'этап знакомства',navyk:'новый навык',oshibka:'ошибка',trudnost:'трудность',soglasie:'согласие'};
-const vremya=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-async function loadOtz(open){
- let o;try{o=await (await fetch('/api/otzyvy')).json()}catch{return}
- if(!o.vkl)return;$('#bOtz').hidden=false;renderOtz();
- if(open)$('#otz').classList.add('open');
-}
-const OTZ_EXT={'.txt':2*1024*1024,'.md':2*1024*1024,'.png':10*1024*1024,'.jpg':10*1024*1024,'.jpeg':10*1024*1024,'.webp':10*1024*1024,'.gif':10*1024*1024,'.mp4':25*1024*1024,'.webm':25*1024*1024,'.mov':25*1024*1024};
-let otzFiles=[];
-const otzExt=n=>((/\.[^.]+$/.exec(String(n||''))||[''])[0]).toLowerCase();
-const otzFmtSize=b=>b>=1048576?(b/1048576).toFixed(1)+' МБ':Math.max(1,Math.round(b/1024))+' КБ';
-function renderOtzFiles(){
- const box=$('#otzFilesList');if(!box)return;
- box.innerHTML=otzFiles.map((f,i)=>`<div class="otz-file-chip"><span title="${esc(f.name)}">${esc(f.name)}</span><small>${esc(otzFmtSize(f.size))}</small><button type="button" class="otz-file-rm" data-otz-rm="${i}" aria-label="Удалить вложение">×</button></div>`).join('');
-}
-function renderOtz(){
- otzFiles=[];
- $('#otzB').innerHTML='<section class="otz-card"><h4>Написать разработчикам</h4>'
-  +'<input type="hidden" id="otzKind" value="idea">'
-  +'<div class="otz-kinds" role="radiogroup" aria-label="Тип сообщения">'
-  +'<button type="button" class="otz-kind-btn on" data-otz-kind="idea">Пожелание</button>'
-  +'<button type="button" class="otz-kind-btn" data-otz-kind="bug">Ошибка</button>'
-  +'<button type="button" class="otz-kind-btn" data-otz-kind="improvement">Идея / доработка</button>'
-  +'</div>'
-  +'<textarea id="otzText" maxlength="7000" placeholder="Опиши идею, проблему или что ты доработал…"></textarea>'
-  +'<input type="file" id="otzFileInput" hidden multiple accept=".txt,.md,image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime">'
-  +'<div class="otz-attach-row"><button type="button" class="otz-btn sm" id="otzAttachBtn">📎 Прикрепить файл</button><span class="otz-limits">.txt / .md до 2 МБ · фото до 10 МБ · видео до 25 МБ (до 3 файлов, всего 30 МБ)</span></div>'
-  +'<div class="otz-files" id="otzFilesList"></div>'
-  +'<p class="otz-note">Уйдут только этот текст и выбранные файлы. Ответ придёт в переписку.</p>'
-  +'<button type="button" class="otz-btn solid" id="otzManualSend">Отправить сообщение</button>'
-  +'<p class="otz-note" id="otzManualStatus" role="status"></p></section>';
- const input=$('#otzText'),fileIn=$('#otzFileInput'),status=$('#otzManualStatus');
- try{input.value=localStorage.getItem('ally-feedback-draft')||''}catch{}
- input.oninput=()=>{try{localStorage.setItem('ally-feedback-draft',input.value)}catch{}};
- $('#otzAttachBtn').onclick=()=>fileIn.click();
- fileIn.onchange=()=>{
-  let err='';
-  for(const file of [...(fileIn.files||[])]){
-   if(otzFiles.length>=3){err='Можно прикрепить не более 3 файлов.';break}
-   const limit=OTZ_EXT[otzExt(file.name)];
-   if(!limit){err=`Формат «${file.name}» не поддержан (.txt, .md, фото, видео).`;continue}
-   if(file.size<=0){err=`Файл «${file.name}» пустой.`;continue}
-   if(file.size>limit){err=`Файл «${file.name}» превышает лимит ${Math.round(limit/1048576)} МБ.`;continue}
-   const total=otzFiles.reduce((a,x)=>a+x.size,0)+file.size;
-   if(total>30*1024*1024){err='Суммарный размер вложений больше 30 МБ.';continue}
-   otzFiles.push(file);
-  }
-  fileIn.value='';renderOtzFiles();if(err)status.textContent=err;
- };
- $('#otzManualSend').onclick=async()=>{
-  const button=$('#otzManualSend'),text=input.value.trim();if(!text||button.disabled)return;
-  button.disabled=true;status.textContent=otzFiles.length?'Загружаю вложения…':'Отправляю…';
-  try{
-   const uploaded=[];
-   for(const f of otzFiles){
-    const upRes=await fetch('/otzyvy/upload',{method:'POST',headers:{'x-dzhinni':'1','x-name':encodeURIComponent(f.name),'content-type':'application/octet-stream'},body:f});
-    const upJson=await upRes.json().catch(()=>({}));
-    if(!upRes.ok||!upJson.ok)throw Error(upJson.error||'Не удалось загрузить файл '+f.name);
-    uploaded.push({id:upJson.id,name:upJson.name});
-   }
-   status.textContent='Отправляю…';
-   const r=await post('/otzyvy/report',{kind:$('#otzKind').value,text,files:uploaded});if(!r.ok)throw Error(r.error||'Исход отправки неизвестен');
-   status.textContent='Сообщение отправлено ✓ Ответ придёт в переписку.';
-   if(input.value.trim()===text){input.value='';try{localStorage.removeItem('ally-feedback-draft')}catch{}}
-   otzFiles=[];renderOtzFiles();button.disabled=false;
-  }
-  catch(error){status.textContent=error.message+' Текст сохранён; перед повтором проверь переписку.';button.disabled=false}
- };
-}
-$('#otzB').addEventListener('click',e=>{
- const rmBtn=e.target.closest('[data-otz-rm]');
- if(rmBtn){otzFiles.splice(Number(rmBtn.dataset.otzRm),1);renderOtzFiles();return}
- const kindBtn=e.target.closest('[data-otz-kind]');
- if(!kindBtn)return;
- const hidden=$('#otzKind');if(hidden)hidden.value=kindBtn.dataset.otzKind;
- $('#otzB').querySelectorAll('[data-otz-kind]').forEach(btn=>btn.classList.toggle('on',btn===kindBtn));
-});
-$('#bOtz').onclick=()=>loadOtz(true);$('#bOtzX').onclick=()=>$('#otz').classList.remove('open');
-loadOtz(false);
 
 /* окно закрыли — мост закрывается сам через 9 минут, если окно не открыть снова (okno-zhizn.mjs).
  Окно говорит «жива» раз в 20 с и «закрыта» при выгрузке; перезагрузка страницы тут же отменяет отсчёт. */

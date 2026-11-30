@@ -1,8 +1,631 @@
 {
-  "current": "0.1",
+  "current": "0.1.3",
   "birthday": "2026-11-23",
   "license": "MIT",
   "releases": [
+    {
+      "version": "v0.1.3",
+      "zh-CN": {
+        "title": "AllY v0.1.3 — 客户端更新",
+        "summary": "更新 Windows 版 AllY 客户端。",
+        "added": [
+          "反馈窗口中可以看到已发送的消息和开发者的回复。",
+          "客户端版本包含一套协调一致的功能。"
+        ],
+        "knownLimits": [
+          "安装依赖项和连接神经网络需要互联网。"
+        ],
+        "nextFocus": "检查首次启动和更新。"
+      },
+      "uk": {
+        "title": "AllY v0.1.3 — клієнтське оновлення",
+        "summary": "Оновлення клієнтської AllY для Windows.",
+        "added": [
+          "У вікні зворотного зв'язку видно надіслані повідомлення та відповіді розробників.",
+          "Клієнтська версія містить узгоджений набір функцій."
+        ],
+        "knownLimits": [
+          "Для встановлення залежностей і підключення нейромереж потрібен інтернет."
+        ],
+        "nextFocus": "Перевірка першого запуску та оновлення."
+      },
+      "vi": {
+        "title": "AllY v0.1.3 — bản cập nhật máy khách",
+        "summary": "Cập nhật AllY máy khách cho Windows.",
+        "added": [
+          "Cửa sổ phản hồi hiển thị các tin nhắn đã gửi và câu trả lời của nhà phát triển.",
+          "Phiên bản máy khách chứa một bộ tính năng đã được thống nhất."
+        ],
+        "knownLimits": [
+          "Cần internet để cài đặt các phụ thuộc và kết nối mạng nơ-ron."
+        ],
+        "nextFocus": "Kiểm tra lần khởi động đầu tiên và cập nhật."
+      },
+      "hi": {
+        "title": "AllY v0.1.3 — क्लाइंट अपडेट",
+        "summary": "Windows के लिए क्लाइंट AllY का अपडेट।",
+        "added": [
+          "फ़ीडबैक विंडो में भेजे गए संदेश और डेवलपर्स के उत्तर दिखाई देते हैं।",
+          "क्लाइंट संस्करण में सुविधाओं का एक सहमत सेट शामिल है।"
+        ],
+        "knownLimits": [
+          "निर्भरताएँ स्थापित करने और न्यूरल नेटवर्क से जुड़ने के लिए इंटरनेट आवश्यक है।"
+        ],
+        "nextFocus": "पहले लॉन्च और अपडेट की जाँच।"
+      },
+      "ja": {
+        "title": "AllY v0.1.3 — クライアントアップデート",
+        "summary": "Windows向けクライアントAllYのアップデート。",
+        "added": [
+          "フィードバックウィンドウで、送信したメッセージと開発者の返信を確認できます。",
+          "クライアント版には、合意された機能セットが含まれています。"
+        ],
+        "knownLimits": [
+          "依存関係のインストールとニューラルネットワークへの接続にはインターネットが必要です。"
+        ],
+        "nextFocus": "初回起動とアップデートの確認。"
+      },
+      "de": {
+        "title": "AllY v0.1.3 — Client-Update",
+        "summary": "Update des Clients AllY für Windows.",
+        "added": [
+          "Im Feedback-Fenster sind gesendete Nachrichten und Antworten der Entwickler sichtbar.",
+          "Die Client-Version enthält einen abgestimmten Funktionsumfang."
+        ],
+        "knownLimits": [
+          "Für die Installation von Abhängigkeiten und die Anbindung neuronaler Netze wird Internet benötigt."
+        ],
+        "nextFocus": "Prüfung des ersten Starts und des Updates."
+      },
+      "fr": {
+        "title": "AllY v0.1.3 — mise à jour du client",
+        "summary": "Mise à jour du client AllY pour Windows.",
+        "added": [
+          "La fenêtre de retour affiche les messages envoyés et les réponses des développeurs.",
+          "La version client contient un ensemble de fonctionnalités convenu."
+        ],
+        "knownLimits": [
+          "Internet est nécessaire pour installer les dépendances et connecter les réseaux de neurones."
+        ],
+        "nextFocus": "Vérification du premier lancement et de la mise à jour."
+      },
+      "he": {
+        "title": "AllY v0.1.3 — עדכון לקוח",
+        "summary": "עדכון של לקוח AllY עבור Windows.",
+        "added": [
+          "בחלון המשוב נראים ההודעות שנשלחו ותשובות המפתחים.",
+          "גרסת הלקוח מכילה מערך פונקציות מוסכם."
+        ],
+        "knownLimits": [
+          "כדי להתקין תלויות ולחבר רשתות נוירונים נדרש אינטרנט."
+        ],
+        "nextFocus": "בדיקת ההפעלה הראשונה והעדכון."
+      },
+      "ar": {
+        "title": "AllY v0.1.3 — تحديث العميل",
+        "summary": "تحديث عميل AllY لنظام Windows.",
+        "added": [
+          "تظهر في نافذة الملاحظات الرسائل المرسلة وردود المطورين.",
+          "تحتوي نسخة العميل على مجموعة متفق عليها من الوظائف."
+        ],
+        "knownLimits": [
+          "يلزم وجود اتصال بالإنترنت لتثبيت التبعيات وتوصيل الشبكات العصبية."
+        ],
+        "nextFocus": "التحقق من التشغيل الأول والتحديث."
+      },
+      "es": {
+        "title": "AllY v0.1.3 — actualización del cliente",
+        "summary": "Actualización del cliente AllY para Windows.",
+        "added": [
+          "En la ventana de comentarios se ven los mensajes enviados y las respuestas de los desarrolladores.",
+          "La versión cliente contiene un conjunto acordado de funciones."
+        ],
+        "knownLimits": [
+          "Se necesita internet para instalar dependencias y conectar redes neuronales."
+        ],
+        "nextFocus": "Verificación del primer inicio y de la actualización."
+      },
+      "pt-BR": {
+        "title": "AllY v0.1.3 — atualização do cliente",
+        "summary": "Atualização do cliente AllY para Windows.",
+        "added": [
+          "Na janela de feedback, são visíveis as mensagens enviadas e as respostas dos desenvolvedores.",
+          "A versão cliente contém um conjunto acordado de funções."
+        ],
+        "knownLimits": [
+          "É necessário internet para instalar dependências e conectar redes neurais."
+        ],
+        "nextFocus": "Verificação da primeira execução e da atualização."
+      },
+      "ko": {
+        "title": "AllY v0.1.3 — 클라이언트 업데이트",
+        "summary": "Windows용 AllY 클라이언트 업데이트.",
+        "added": [
+          "피드백 창에서 보낸 메시지와 개발자의 답변을 볼 수 있습니다.",
+          "클라이언트 버전에는 합의된 기능 집합이 포함되어 있습니다."
+        ],
+        "knownLimits": [
+          "종속성 설치와 신경망 연결에는 인터넷이 필요합니다."
+        ],
+        "nextFocus": "첫 실행 및 업데이트 확인."
+      },
+      "tr": {
+        "title": "AllY v0.1.3 — istemci güncellemesi",
+        "summary": "Windows için AllY istemcisinin güncellemesi.",
+        "added": [
+          "Geri bildirim penceresinde gönderilen mesajlar ve geliştiricilerin yanıtları görünür.",
+          "İstemci sürümü, üzerinde anlaşılmış bir işlev kümesi içerir."
+        ],
+        "knownLimits": [
+          "Bağımlılıkları kurmak ve sinir ağlarını bağlamak için internet gerekir."
+        ],
+        "nextFocus": "İlk başlatma ve güncellemenin kontrolü."
+      },
+      "id": {
+        "title": "AllY v0.1.3 — pembaruan klien",
+        "summary": "Pembaruan klien AllY untuk Windows.",
+        "added": [
+          "Di jendela umpan balik, pesan yang terkirim dan balasan pengembang terlihat.",
+          "Versi klien berisi kumpulan fitur yang telah disepakati."
+        ],
+        "knownLimits": [
+          "Internet diperlukan untuk memasang dependensi dan menghubungkan jaringan saraf."
+        ],
+        "nextFocus": "Pemeriksaan peluncuran pertama dan pembaruan."
+      },
+      "ru": {
+        "title": "AllY · Джинни v0.1.3 — переписка с разработчиками",
+        "summary": "Обновление клиентской AllY для Windows.",
+        "added": [
+          "Отправленные сообщения и ответы разработчиков остаются в окне обратной связи.",
+          "В клиентскую версию входит согласованный набор функций."
+        ],
+        "knownLimits": [
+          "Интернет нужен для установки зависимостей и подключения нейросетей."
+        ],
+        "nextFocus": "Проверка первого запуска и обновления."
+      },
+      "en": {
+        "title": "AllY · Genie v0.1.3 — support conversations",
+        "summary": "An update for the AllY Windows client.",
+        "added": [
+          "Sent messages and developer replies stay in the feedback window.",
+          "The client includes the agreed set of features."
+        ],
+        "knownLimits": [
+          "An internet connection is needed to install dependencies and connect AI providers."
+        ],
+        "nextFocus": "First launch and update checks."
+      },
+      "status": "released",
+      "date": "2026-11-30"
+    },
+    {
+      "version": "v0.1.2",
+      "date": "2026-11-30",
+      "status": "released",
+      "ru": {
+        "title": "AllY · Джинни v0.1.2 — новое меню нейросетей и поиск",
+        "summary": "Мастер ведёт от выбора папки установки до первого сообщения. В чате появились значки нейросетей и обновлённое меню выбора.",
+        "added": [
+          "Выбор нейросети, модели и уровня рассуждений. Два аккаунта Codex с отдельными лимитами и общей перепиской.",
+          "Единое окно подключений и проверка запуска AllY после установки.",
+          "Рабочие папки проектов, поиск по сообщениям и вехам, переход от вехи к записи дня и страница расхода токенов.",
+          "Короткие итоги команд, поиск по журналам и повторное чтение фрагментов по квитанции.",
+          "Локальный разбор журнала работы, отметки о проверке наблюдений и подсказки из накопленных уроков."
+        ],
+        "knownLimits": [
+          "Интернет нужен для установки пакетов и работы с нейросетями.",
+          "Установка инструментов автоматически зависит от winget."
+        ],
+        "nextFocus": "Проверка установки и обновления на чистой Windows."
+      },
+      "en": {
+        "title": "AllY · Genie v0.1.2 — new model menu and search",
+        "summary": "The setup guide takes you from choosing an installation folder to sending your first message. The chat now has AI provider icons and an updated model menu.",
+        "added": [
+          "Select a provider, model, and reasoning level. Switch between two Codex accounts with separate limits in the same conversation.",
+          "Connection settings and post-install startup checks.",
+          "Project folders, separate search for messages and milestones, links to daily records, and a token usage page.",
+          "Short command output with searchable original logs and reusable file ranges.",
+          "Local reviews of work logs, recorded outcomes for observations, and reminders from verified lessons."
+        ],
+        "knownLimits": [
+          "Internet access is required for installation and connecting to AI services.",
+          "Automatic tool installation depends on winget."
+        ],
+        "nextFocus": "Verify installation and upgrades on a clean Windows system."
+      },
+      "zh-CN": {
+        "title": "AllY · 精灵 v0.1.2 — 新增模型菜单与搜索",
+        "summary": "向导引导用户从选择安装文件夹到发送第一条消息。聊天界面新增了 AI 提供商图标和更新后的模型选择菜单。",
+        "added": [
+          "选择神经网络、模型和推理级别。两个 Codex 账户，各有独立限额，共用同一对话记录。",
+          "统一的连接设置窗口，以及安装后 AllY 的启动验证。",
+          "项目工作文件夹、跨消息和里程碑的搜索、从里程碑跳转到日记条目，以及令牌消耗页面。",
+          "命令的简短摘要、日志搜索和按收据重新读取片段。",
+          "本地工作日志分析、观察验证标记和来自积累经验的提示。"
+        ],
+        "knownLimits": [
+          "安装软件包和使用神经网络需要互联网连接。",
+          "工具的自动安装依赖 winget。"
+        ],
+        "nextFocus": "在全新 Windows 系统上验证安装与升级流程。"
+      },
+      "uk": {
+        "title": "AllY · Джинні v0.1.2 — нове меню нейромереж і пошук",
+        "summary": "Майстер веде від вибору папки встановлення до першого повідомлення. У чаті з'явилися значки нейромереж та оновлене меню вибору.",
+        "added": [
+          "Вибір нейромережі, моделі та рівня міркувань. Два акаунти Codex з окремими лімітами і спільним листуванням.",
+          "Єдине вікно підключень і перевірка запуску AllY після встановлення.",
+          "Робочі папки проєктів, пошук за повідомленнями та віхами, перехід від віхи до запису дня і сторінка витрат токенів.",
+          "Короткі підсумки команд, пошук по журналах і повторне читання фрагментів за квитанцією.",
+          "Локальний розбір журналу роботи, відмітки про перевірку спостережень і підказки з накопичених уроків."
+        ],
+        "knownLimits": [
+          "Інтернет потрібен для встановлення пакетів і роботи з нейромережами.",
+          "Автоматичне встановлення інструментів залежить від winget."
+        ],
+        "nextFocus": "Перевірка встановлення та оновлення на чистій Windows."
+      },
+      "vi": {
+        "title": "AllY · Djinni v0.1.2 — menu mô hình mới và tìm kiếm",
+        "summary": "Trình hướng dẫn dẫn người dùng từ chọn thư mục cài đặt đến gửi tin nhắn đầu tiên. Giao diện trò chuyện có thêm biểu tượng nhà cung cấp AI và menu chọn mô hình được cập nhật.",
+        "added": [
+          "Chọn mạng thần kinh, mô hình và mức độ suy luận. Hai tài khoản Codex với giới hạn riêng nhưng dùng chung lịch sử trò chuyện.",
+          "Cửa sổ kết nối thống nhất và kiểm tra khởi động AllY sau khi cài đặt.",
+          "Thư mục dự án làm việc, tìm kiếm theo tin nhắn và mốc, chuyển từ mốc đến bản ghi ngày và trang tiêu thụ token.",
+          "Tóm tắt ngắn các lệnh, tìm kiếm nhật ký và đọc lại đoạn theo biên nhận.",
+          "Phân tích nhật ký công việc cục bộ, đánh dấu xác minh quan sát và gợi ý từ bài học tích lũy."
+        ],
+        "knownLimits": [
+          "Cần kết nối internet để cài đặt gói và làm việc với mạng thần kinh.",
+          "Cài đặt công cụ tự động phụ thuộc vào winget."
+        ],
+        "nextFocus": "Kiểm tra cài đặt và nâng cấp trên hệ thống Windows sạch."
+      },
+      "hi": {
+        "title": "AllY · जिन्नी v0.1.2 — नया मॉडल मेनू और खोज",
+        "summary": "विज़ार्ड इंस्टॉलेशन फ़ोल्डर चुनने से लेकर पहला संदेश भेजने तक गाइड करता है। चैट में AI प्रदाता के आइकन और अपडेटेड मॉडल चयन मेनू जोड़े गए हैं।",
+        "added": [
+          "न्यूरल नेटवर्क, मॉडल और रीज़निंग स्तर का चयन। दो Codex खाते अलग-अलग सीमाओं और साझा बातचीत के साथ।",
+          "एकीकृत कनेक्शन विंडो और इंस्टॉलेशन के बाद AllY के लॉन्च की जांच।",
+          "प्रोजेक्ट वर्किंग फ़ोल्डर, संदेशों और मील के पत्थरों में खोज, मील के पत्थर से दिन की प्रविष्टि तक नेविगेशन और टोकन उपयोग पृष्ठ।",
+          "कमांड के संक्षिप्त सारांश, लॉग खोज और रसीद द्वारा अंशों को दोबारा पढ़ना।",
+          "स्थानीय कार्य लॉग विश्लेषण, अवलोकन सत्यापन के निशान और संचित पाठों से सुझाव।"
+        ],
+        "knownLimits": [
+          "पैकेज इंस्टॉल करने और न्यूरल नेटवर्क के साथ काम करने के लिए इंटरनेट आवश्यक है।",
+          "टूल की स्वचालित इंस्टॉलेशन winget पर निर्भर है।"
+        ],
+        "nextFocus": "साफ Windows पर इंस्टॉलेशन और अपग्रेड की जांच।"
+      },
+      "ja": {
+        "title": "AllY · ジンニー v0.1.2 — 新しいモデルメニューと検索",
+        "summary": "ウィザードがインストールフォルダーの選択から最初のメッセージ送信まで案内します。チャットにAIプロバイダーのアイコンと更新されたモデル選択メニューが追加されました。",
+        "added": [
+          "ニューラルネットワーク、モデル、推論レベルの選択。2つのCodexアカウントは個別の利用枠を持ちながら会話履歴を共有します。",
+          "接続設定の統合ウィンドウと、インストール後のAllY起動確認。",
+          "プロジェクト作業フォルダー、メッセージとマイルストーンの検索、マイルストーンから日次記録へのリンク、トークン使用量ページ。",
+          "コマンドの短い要約、ログ検索、レシートによるフラグメントの再読み込み。",
+          "ローカル作業ログの分析、観察の確認メモ、蓄積されたレッスンからのヒント。"
+        ],
+        "knownLimits": [
+          "パッケージのインストールとニューラルネットワークの利用にはインターネット接続が必要です。",
+          "ツールの自動インストールはwingetに依存しています。"
+        ],
+        "nextFocus": "クリーンなWindows環境でのインストールとアップグレードの確認。"
+      },
+      "de": {
+        "title": "AllY · Dschinni v0.1.2 — Neues Modellmenü und Suche",
+        "summary": "Der Assistent führt vom Auswählen des Installationsordners bis zur ersten Nachricht. Im Chat erschienen KI-Anbieter-Icons und ein aktualisiertes Modellauswahlmenü.",
+        "added": [
+          "Auswahl von neuronalem Netz, Modell und Denktiefe. Zwei Codex-Konten mit eigenen Limits und gemeinsamer Unterhaltung.",
+          "Einheitliches Verbindungsfenster und Prüfung des AllY-Starts nach der Installation.",
+          "Projektarbeitsordner, Suche in Nachrichten und Meilensteinen, Sprung vom Meilenstein zum Tageseintrag und Seite für Token-Verbrauch.",
+          "Kurze Befehlszusammenfassungen, Protokollsuche und erneutes Lesen von Abschnitten per Quittung.",
+          "Lokale Analyse des Arbeitsprotokolls, Bestätigungsvermerke zu Beobachtungen und Hinweise aus gesammelten Lektionen."
+        ],
+        "knownLimits": [
+          "Für die Installation von Paketen und die Nutzung neuronaler Netze ist eine Internetverbindung erforderlich.",
+          "Die automatische Installation von Werkzeugen hängt von winget ab."
+        ],
+        "nextFocus": "Prüfung von Installation und Aktualisierung auf einem frischen Windows-System."
+      },
+      "fr": {
+        "title": "AllY · Djinni v0.1.2 — nouveau menu des modèles et recherche",
+        "summary": "L'assistant guide de la sélection du dossier d'installation jusqu'au premier message. Le chat affiche désormais des icônes de fournisseurs d'IA et un menu de sélection de modèle mis à jour.",
+        "added": [
+          "Choix du réseau de neurones, du modèle et du niveau de raisonnement. Deux comptes Codex avec des limites séparées et une conversation commune.",
+          "Fenêtre unifiée de connexions et vérification du démarrage de AllY après l'installation.",
+          "Dossiers de projets actifs, recherche dans les messages et les jalons, navigation du jalon vers l'entrée du jour et page de consommation de tokens.",
+          "Résumés courts des commandes, recherche dans les journaux et relecture de fragments par reçu.",
+          "Analyse locale du journal de travail, annotations de vérification des observations et suggestions issues des leçons accumulées."
+        ],
+        "knownLimits": [
+          "Une connexion internet est requise pour installer des paquets et utiliser les réseaux de neurones.",
+          "L'installation automatique des outils dépend de winget."
+        ],
+        "nextFocus": "Vérification de l'installation et de la mise à jour sur un Windows vierge."
+      },
+      "he": {
+        "title": "AllY · ג'יני v0.1.2 — תפריט מודלים חדש וחיפוש",
+        "summary": "האשף מנחה מבחירת תיקיית ההתקנה עד לשליחת ההודעה הראשונה. בצ'אט נוספו סמלי ספקי AI ותפריט בחירת מודל מעודכן.",
+        "added": [
+          "בחירת רשת עצבית, מודל ורמת הסקה. שני חשבונות Codex עם מגבלות נפרדות ושיחה משותפת.",
+          "חלון חיבורים מאוחד ובדיקת הפעלת AllY לאחר ההתקנה.",
+          "תיקיות עבודה לפרויקטים, חיפוש בהודעות ואבני דרך, מעבר מאבן דרך לרשומת יום ודף צריכת טוקנים.",
+          "סיכומים קצרים של פקודות, חיפוש ביומנים וקריאה חוזרת של קטעים לפי קבלה.",
+          "ניתוח מקומי של יומן העבודה, סימוני אימות תצפיות והצעות מלקחים שנצברו."
+        ],
+        "knownLimits": [
+          "נדרש חיבור לאינטרנט להתקנת חבילות ולעבודה עם רשתות עצביות.",
+          "ההתקנה האוטומטית של כלים תלויה ב-winget."
+        ],
+        "nextFocus": "בדיקת התקנה ושדרוג על Windows נקי."
+      },
+      "ar": {
+        "title": "AllY · جيني v0.1.2 — قائمة نماذج جديدة وبحث",
+        "summary": "يرشد المعالج المستخدم من اختيار مجلد التثبيت حتى إرسال أول رسالة. أُضيفت أيقونات مزودي الذكاء الاصطناعي وقائمة اختيار نماذج محدّثة في نافذة المحادثة.",
+        "added": [
+          "اختيار الشبكة العصبية والنموذج ومستوى الاستدلال. حسابان Codex بحدود منفصلة ومحادثة مشتركة.",
+          "نافذة اتصالات موحدة والتحقق من تشغيل AllY بعد التثبيت.",
+          "مجلدات عمل المشاريع، والبحث في الرسائل والمعالم، والانتقال من المعلم إلى سجل اليوم وصفحة استهلاك التوكن.",
+          "ملخصات قصيرة للأوامر والبحث في السجلات وإعادة قراءة المقاطع بالوصل.",
+          "تحليل محلي لسجل العمل وتعليقات التحقق من الملاحظات واقتراحات من الدروس المتراكمة."
+        ],
+        "knownLimits": [
+          "يلزم اتصال بالإنترنت لتثبيت الحزم والعمل مع الشبكات العصبية.",
+          "يعتمد التثبيت التلقائي للأدوات على winget."
+        ],
+        "nextFocus": "التحقق من التثبيت والترقية على نظام Windows نظيف."
+      },
+      "es": {
+        "title": "AllY · Genie v0.1.2 — nuevo menú de modelos y búsqueda",
+        "summary": "El asistente guía desde la selección de la carpeta de instalación hasta el primer mensaje. En el chat aparecieron iconos de proveedores de IA y un menú de selección de modelos actualizado.",
+        "added": [
+          "Selección de red neuronal, modelo y nivel de razonamiento. Dos cuentas Codex con límites separados y conversación compartida.",
+          "Ventana unificada de conexiones y verificación del inicio de AllY tras la instalación.",
+          "Carpetas de trabajo de proyectos, búsqueda en mensajes e hitos, navegación del hito al registro del día y página de consumo de tokens.",
+          "Resúmenes cortos de comandos, búsqueda en registros y relectura de fragmentos por recibo.",
+          "Análisis local del registro de trabajo, anotaciones de verificación de observaciones y sugerencias de lecciones acumuladas."
+        ],
+        "knownLimits": [
+          "Se requiere conexión a internet para instalar paquetes y trabajar con redes neuronales.",
+          "La instalación automática de herramientas depende de winget."
+        ],
+        "nextFocus": "Verificación de instalación y actualización en un Windows limpio."
+      },
+      "pt-BR": {
+        "title": "AllY · Genie v0.1.2 — novo menu de modelos e busca",
+        "summary": "O assistente guia desde a seleção da pasta de instalação até o envio da primeira mensagem. O chat ganhou ícones de provedores de IA e um menu de seleção de modelos atualizado.",
+        "added": [
+          "Seleção de rede neural, modelo e nível de raciocínio. Duas contas Codex com limites separados e conversa compartilhada.",
+          "Janela unificada de conexões e verificação da inicialização do AllY após a instalação.",
+          "Pastas de trabalho de projetos, busca em mensagens e marcos, navegação do marco ao registro do dia e página de consumo de tokens.",
+          "Resumos curtos de comandos, busca em registros e releitura de trechos por recibo.",
+          "Análise local do registro de trabalho, anotações de verificação de observações e sugestões de lições acumuladas."
+        ],
+        "knownLimits": [
+          "É necessária conexão com a internet para instalar pacotes e trabalhar com redes neurais.",
+          "A instalação automática de ferramentas depende do winget."
+        ],
+        "nextFocus": "Verificação de instalação e atualização em um Windows limpo."
+      },
+      "ko": {
+        "title": "AllY · 지니 v0.1.2 — 새 모델 메뉴와 검색",
+        "summary": "마법사가 설치 폴더 선택부터 첫 번째 메시지 전송까지 안내합니다. 채팅에 AI 제공업체 아이콘과 업데이트된 모델 선택 메뉴가 추가되었습니다.",
+        "added": [
+          "신경망, 모델 및 추론 수준 선택. 두 개의 Codex 계정은 별도의 한도와 공유 대화 기록을 갖습니다.",
+          "통합 연결 창과 설치 후 AllY 실행 확인.",
+          "프로젝트 작업 폴더, 메시지 및 마일스톤 검색, 마일스톤에서 일일 기록으로 이동, 토큰 사용량 페이지.",
+          "명령의 짧은 요약, 로그 검색, 영수증으로 조각 재읽기.",
+          "로컬 작업 로그 분석, 관찰 확인 표시, 누적된 교훈에서 나온 힌트."
+        ],
+        "knownLimits": [
+          "패키지 설치와 신경망 사용에는 인터넷 연결이 필요합니다.",
+          "도구의 자동 설치는 winget에 의존합니다."
+        ],
+        "nextFocus": "깨끗한 Windows에서 설치 및 업그레이드 확인."
+      },
+      "tr": {
+        "title": "AllY · Genie v0.1.2 — yeni model menüsü ve arama",
+        "summary": "Sihirbaz, kurulum klasörü seçiminden ilk mesajın gönderilmesine kadar rehberlik eder. Sohbet arayüzüne yapay zeka sağlayıcı simgeleri ve güncellenmiş model seçim menüsü eklendi.",
+        "added": [
+          "Sinir ağı, model ve akıl yürütme düzeyi seçimi. İki Codex hesabı ayrı limitlerle aynı konuşma geçmişini paylaşır.",
+          "Birleşik bağlantı penceresi ve kurulumun ardından AllY'nin başlatılmasını doğrulama.",
+          "Proje çalışma klasörleri, mesajlar ve kilometre taşlarında arama, kilometre taşından gün kaydına geçiş ve token harcama sayfası.",
+          "Komutların kısa özetleri, günlük araması ve makbuza göre parçaları yeniden okuma.",
+          "Yerel çalışma günlüğü analizi, gözlem doğrulama notları ve birikmiş derslerden ipuçları."
+        ],
+        "knownLimits": [
+          "Paket yüklemek ve sinir ağlarıyla çalışmak için internet bağlantısı gereklidir.",
+          "Araçların otomatik kurulumu winget'e bağlıdır."
+        ],
+        "nextFocus": "Temiz bir Windows sisteminde kurulum ve güncelleme doğrulaması."
+      },
+      "id": {
+        "title": "AllY · Jin v0.1.2 — menu model baru dan pencarian",
+        "summary": "Panduan memandu pengguna dari memilih folder instalasi hingga mengirim pesan pertama. Obrolan kini memiliki ikon penyedia AI dan menu pemilihan model yang diperbarui.",
+        "added": [
+          "Pemilihan jaringan saraf, model, dan tingkat penalaran. Dua akun Codex dengan batas terpisah dan percakapan bersama.",
+          "Jendela koneksi terpadu dan verifikasi peluncuran AllY setelah instalasi.",
+          "Folder kerja proyek, pencarian pesan dan tonggak pencapaian, navigasi dari tonggak ke catatan harian, dan halaman penggunaan token.",
+          "Ringkasan singkat perintah, pencarian log, dan pembacaan ulang fragmen berdasarkan resi.",
+          "Analisis log kerja lokal, catatan verifikasi pengamatan, dan petunjuk dari pelajaran yang terkumpul."
+        ],
+        "knownLimits": [
+          "Koneksi internet diperlukan untuk memasang paket dan bekerja dengan jaringan saraf.",
+          "Instalasi otomatis alat bergantung pada winget."
+        ],
+        "nextFocus": "Verifikasi instalasi dan pembaruan pada Windows bersih."
+      }
+    },
+    {
+      "version": "v0.1.1",
+      "date": "2026-11-24",
+      "status": "released",
+      "ru": {
+        "title": "AllY · Джинни v0.1.1 — тихий колокольчик в заставке и единая фиксация версий",
+        "summary": "Обновлён звук стартовой заставки приложения и выстроена единая система фиксации версий (SemVer) между окном, лаунчерами, справочником и GitHub Releases.",
+        "added": [
+          "Заменена звуковая дорожка стартовой заставки: один мягкий удар медитационного колокольчика в момент схождения кругов (0,78 с) с плавным рассеиванием и сниженной громкостью (пик −15 дБ вместо −0,7 дБ).",
+          "Внедрена единая фиксация версий по SemVer (0.1.1): синхронизированы метаданные окна, лаунчеров AllY.exe / AllY-Guide.exe, конфигурации клиента, CHANGELOG.md и 16-язычного свода версий."
+        ],
+        "knownLimits": [],
+        "nextFocus": "Мгновенное завершение фонового моста при закрытии окна и полный серверный приём вложений обратной связи."
+      },
+      "en": {
+        "title": "AllY · Genie v0.1.1 — calm bell intro sound & unified version tracking",
+        "summary": "Updated the startup intro audio and established unified SemVer version tracking across the desktop window, native launchers, guide archive, and GitHub Releases.",
+        "added": [
+          "Replaced the startup intro soundtrack with a single soft meditation-bell chime at the moment the two rings meet (0.78 s), fading out smoothly at comfortable loudness (−15 dB peak instead of −0.7 dB).",
+          "Unified SemVer (0.1.1) tracking across the Electron build, AllY.exe / AllY-Guide.exe launchers, client config, CHANGELOG.md, and the 16-language version history."
+        ],
+        "knownLimits": [],
+        "nextFocus": "Instant background bridge shutdown on window close and full server-side media attachment handling in feedback."
+      },
+      "zh-CN": {
+        "title": "AllY · 精灵 v0.1.1 — 柔和启动钟声与统一版本记录",
+        "summary": "更新了启动动画音效，并在桌面窗口、原生启动器、16 语指南与 GitHub Releases 之间建立统一的 SemVer 版本管理。",
+        "added": [
+          "更换启动动画音轨：在双环交汇瞬间（0.78 秒）响起一声柔和的冥想钟声并自然消散，峰值音量从 −0.7 dB 降至更舒适的 −15 dB。",
+          "建立统一的 SemVer（0.1.1）版本同步机制：窗口可执行文件、AllY.exe / AllY-Guide.exe 启动器、客户端配置、CHANGELOG.md 与 16 种语言版本记录保持一致。"
+        ],
+        "knownLimits": [],
+        "nextFocus": "关闭窗口时立即终止后台桥接进程，并完善反馈附件的服务端接收。"
+      },
+      "uk": {
+        "title": "AllY · Джинні v0.1.1 — тихий дзвіночок у заставці та єдина фіксація версій",
+        "summary": "Оновлено звук стартової заставки та налаштовано єдину систему фіксації версій (SemVer) між вікном, лаунчерами, довідником і GitHub Releases.",
+        "added": [
+          "Замінено звукову доріжку стартової заставки: один м’який удар медитаційного дзвіночка в момент сходження кіл (0,78 с) із плавним згасанням та комфортною гучністю (пік −15 дБ замість −0,7 дБ).",
+          "Впроваджено єдину фіксацію версій за SemVer (0.1.1): синхронізовано метадані вікна, лаунчерів AllY.exe / AllY-Guide.exe, конфігурацію клієнта, CHANGELOG.md і 16-мовний звід версій."
+        ],
+        "knownLimits": [],
+        "nextFocus": "Миттєве завершення фонового мосту при закритті вікна та повне серверне приймання вкладень зворотного зв’язку."
+      },
+      "vi": {
+        "title": "AllY · Djinni v0.1.1 — tiếng chuông dịu lúc mở đầu và đồng bộ phiên bản",
+        "summary": "Cập nhật âm thanh màn hình khởi động và thiết lập quy trình theo dõi phiên bản SemVer thống nhất giữa cửa sổ ứng dụng, trình khởi chạy, tài liệu và GitHub Releases.",
+        "added": [
+          "Thay đổi âm thanh video mở đầu thành một tiếng chuông thiền nhẹ đúng khoảnh khắc hai vòng tròn giao nhau (0,78 giây), ngân tan dần với mức đỉnh giảm từ −0,7 dB xuống −15 dB.",
+          "Áp dụng đồng bộ phiên bản SemVer (0.1.1) cho bản dựng Electron, AllY.exe / AllY-Guide.exe, cấu hình ứng dụng, CHANGELOG.md và lịch sử phiên bản 16 ngôn ngữ."
+        ],
+        "knownLimits": [],
+        "nextFocus": "Tắt ngay cầu nối nền khi đóng cửa sổ và hoàn thiện xử lý tệp đính kèm phản hồi trên máy chủ."
+      },
+      "hi": {
+        "title": "AllY · जिन्नी v0.1.1 — शांत घंटी की ध्वनि और एकीकृत संस्करण ट्रैकिंग",
+        "summary": "स्टार्टअप इंट्रो वीडियो की ध्वनि बदली गई और डेस्कटॉप विंडो, नेटिव लॉन्चर, गाइड व GitHub Releases के बीच एकीकृत SemVer संस्करण प्रणाली लागू की गई।",
+        "added": [
+          "स्टार्टअप इंट्रो की आवाज़ को दोनों वृत्तों के मिलने के क्षण (0.78 सेकंड) पर एक कोमल ध्यान घंटी की गूँज से बदला गया, जो −0.7 dB के बजाय −15 dB पीक पर धीरे-धीरे शांत होती है।",
+          "Electron बिल्ड, AllY.exe / AllY-Guide.exe, क्लाइंट कॉन्फ़िग, CHANGELOG.md और 16-भाषा संस्करण इतिहास में एकीकृत SemVer (0.1.1) सिंक्रनाइज़ेशन लागू किया गया।"
+        ],
+        "knownLimits": [],
+        "nextFocus": "विंडो बंद होने पर बैकग्राउंड ब्रिज का तुरंत बंद होना और फ़ीडबैक अटैचमेंट का पूर्ण सर्वर समर्थन।"
+      },
+      "ja": {
+        "title": "AllY · ジンニー v0.1.1 — 穏やかな起動ベル音と統一バージョン管理",
+        "summary": "起動イントロの音声を更新し、デスクトップ画面、ネイティブランチャー、16言語ガイド、GitHub Releases間でSemVerバージョン管理を統一しました。",
+        "added": [
+          "起動イントロの音声を、2つの円が重なる瞬間（0.78秒）に鳴る穏やかな瞑想ベルの一打へ差し替え、ピーク音量を −0.7 dB から −15 dB へ抑えて自然に減衰させました。",
+          "Electronビルド、AllY.exe / AllY-Guide.exe、クライアント設定、CHANGELOG.md、16言語の更新履歴全体で SemVer（0.1.1）を統一管理するようにしました。"
+        ],
+        "knownLimits": [],
+        "nextFocus": "ウィンドウ終了時のブリッジ即時停止とフィードバック添付ファイルのサーバー受信完了。"
+      },
+      "de": {
+        "title": "AllY · Dschinni v0.1.1 — Sanfter Glockenton im Intro & einheitliche Versionierung",
+        "summary": "Der Startton des Intros wurde erneuert und eine durchgängige SemVer-Versionierung zwischen Fenster, Launchern, Handbuch und GitHub Releases eingerichtet.",
+        "added": [
+          "Neue Tonspur für das Startvideo: ein sanfter Meditationsglocken-Klang genau beim Zusammentreffen der beiden Ringe (0,78 s) mit weichem Ausklang bei angenehmer Lautstärke (−15 dB Peak statt −0,7 dB).",
+          "Einheitliche SemVer-Pflege (0.1.1) für Electron-Build, AllY.exe / AllY-Guide.exe, Client-Konfiguration, CHANGELOG.md und das 16-sprachige Versionsarchiv."
+        ],
+        "knownLimits": [],
+        "nextFocus": "Sofortiges Beenden der Hintergrund-Bridge beim Schließen des Fensters und vollständige Annahme von Feedback-Anhängen auf dem Server."
+      },
+      "fr": {
+        "title": "AllY · Джинни v0.1.1 — Son de cloche apaisé au démarrage et suivi unifié des versions",
+        "summary": "Le son de l’animation de démarrage a été adouci et un suivi SemVer unifié relie désormais l’application, les lanceurs, le guide et les GitHub Releases.",
+        "added": [
+          "Remplacement de la piste sonore d’introduction par une note douce de cloche de méditation au croisement des deux cercles (0,78 s), avec extinction progressive et volume réduit (−15 dB crête au lieu de −0,7 dB).",
+          "Synchronisation SemVer (0.1.1) entre le build Electron, AllY.exe / AllY-Guide.exe, la configuration client, CHANGELOG.md et l’historique en 16 langues."
+        ],
+        "knownLimits": [],
+        "nextFocus": "Arrêt immédiat du pont en arrière-plan à la fermeture et réception serveur complète des pièces jointes de retour."
+      },
+      "he": {
+        "title": "AllY · ג'יני v0.1.1 — צליל פעמון רגוע בפתיחה וניהול גרסאות אחיד",
+        "summary": "צליל אנימציית הפתיחה עודכן והוטמע מעקב גרסאות SemVer אחיד בין חלון היישום, קובצי ההפעלה, המדריך ו-GitHub Releases.",
+        "added": [
+          "פסקול הפתיחה הוחלף בצלצול פעמון מדיטציה רך ברגע המפגש של שני המעגלים (0.78 שניות), עם דעיכה הדרגתית ועוצמה נוחה (−15 dB שיא במקום −0.7 dB).",
+          "סונכרנו מספרי גרסת SemVer (0.1.1) בין בניית Electron,‏ AllY.exe / AllY-Guide.exe, הגדרות הלקוח, CHANGELOG.md וארכיון הגרסאות ב-16 שפות."
+        ],
+        "knownLimits": [],
+        "nextFocus": "כיבוי מיידי של הגשר ברקע בעת סגירת החלון וטיפול מלא בקבצים מצורפים למשוב בצד השרת."
+      },
+      "ar": {
+        "title": "AllY · جيني v0.1.1 — صوت جرس هادئ في شاشة البدء وتوثيق موحّد للإصدارات",
+        "summary": "تم تحديث صوت شاشة البدء وتوحيد تتبع الإصدارات وفق SemVer بين نافذة التطبيق والمُشغِّلات والدليل وإصدارات GitHub.",
+        "added": [
+          "استبدال المسار الصوتي لشاشة البدء بضربة جرس تأمل هادئة عند التقاء الدائرتين (0.78 ثانية) مع تلاشي تدريجي ومستوى صوت مريح (ذروة −15 dB بدلاً من −0.7 dB).",
+          "توحيد ترقيم SemVer (0.1.1) عبر حزمة Electron ومُشغِّلات AllY.exe / AllY-Guide.exe وإعدادات العميل وملف CHANGELOG.md وسجل الإصدارات بـ 16 لغة."
+        ],
+        "knownLimits": [],
+        "nextFocus": "إيقاف فوري للجسر الخلفي عند إغلاق النافذة واستقبال كامل لمرفقات الملاحظات على الخادم."
+      },
+      "es": {
+        "title": "AllY · Genie v0.1.1 — Campana suave en la intro y control unificado de versiones",
+        "summary": "Se actualizó el audio de la animación de inicio y se unificó el registro de versiones SemVer entre la ventana, los lanzadores, la guía y GitHub Releases.",
+        "added": [
+          "Nueva pista de audio para la intro: un toque suave de campana de meditación justo al unirse los dos círculos (0,78 s), con desvanecimiento gradual y volumen cómodo (pico de −15 dB en lugar de −0,7 dB).",
+          "Sincronización SemVer (0.1.1) entre la compilación Electron, AllY.exe / AllY-Guide.exe, la configuración del cliente, CHANGELOG.md y el historial en 16 idiomas."
+        ],
+        "knownLimits": [],
+        "nextFocus": "Cierre instantáneo del puente en segundo plano al salir y recepción completa de adjuntos en el servidor."
+      },
+      "pt-BR": {
+        "title": "AllY · Genie v0.1.1 — Sino suave na abertura e controle unificado de versões",
+        "summary": "O áudio da animação inicial foi suavizado e o versionamento SemVer foi unificado entre a janela, os executáveis, o guia e os GitHub Releases.",
+        "added": [
+          "Faixa de áudio da abertura substituída por um toque suave de sino de meditação no encontro dos dois círculos (0,78 s), com decaimento gradual e volume confortável (pico de −15 dB em vez de −0,7 dB).",
+          "Rastreamento unificado em SemVer (0.1.1) entre o pacote Electron, AllY.exe / AllY-Guide.exe, configuração do cliente, CHANGELOG.md e histórico em 16 idiomas."
+        ],
+        "knownLimits": [],
+        "nextFocus": "Encerramento imediato da ponte em segundo plano ao fechar a janela e recebimento completo de anexos no servidor."
+      },
+      "ko": {
+        "title": "AllY · 지니 v0.1.1 — 잔잔한 인트로 종소리와 통합 버전 관리",
+        "summary": "시작 인트로의 사운드를 다듬고 데스크톱 창, 실행기, 16개 언어 가이드 및 GitHub Releases 전반에 통일된 SemVer 버전 관리를 적용했습니다.",
+        "added": [
+          "시작 영상 오디오를 두 원이 만나는 순간(0.78초)에 울리는 부드러운 명상 종소리로 교체하여 자연스럽게 퍼지며 사라지도록 하고 최대 음량을 −0.7 dB에서 −15 dB로 낮췄습니다.",
+          "Electron 빌드, AllY.exe / AllY-Guide.exe, 클라이언트 설정, CHANGELOG.md 및 16개 언어 버전 기록에 통합 SemVer(0.1.1) 관리를 적용했습니다."
+        ],
+        "knownLimits": [],
+        "nextFocus": "창 종료 시 백그라운드 브리지 즉시 종료 및 피드백 첨부 파일의 서버 수신 완료."
+      },
+      "tr": {
+        "title": "AllY · Genie v0.1.1 — Yumuşak açılış çanı ve birleşik sürüm takibi",
+        "summary": "Açılış animasyonunun sesi güncellendi ve masaüstü penceresi, başlatıcılar, rehber ile GitHub Releases arasında birleşik SemVer sürüm takibi kuruldu.",
+        "added": [
+          "Açılış videosunun sesi, iki halkanın birleştiği anda (0,78 sn) çalan yumuşak bir meditasyon çanı vuruşu ve kademeli sönümleme ile değiştirildi; tepe ses düzeyi −0,7 dB yerine −15 dB'ye düşürüldü.",
+          "Electron derlemesi, AllY.exe / AllY-Guide.exe başlatıcıları, istemci yapılandırması, CHANGELOG.md ve 16 dilli sürüm geçmişi arasında birleşik SemVer (0.1.1) senkronizasyonu sağlandı."
+        ],
+        "knownLimits": [],
+        "nextFocus": "Pencere kapatıldığında arka plan köprüsünün anında durdurulması ve geri bildirim eklerinin tam sunucu alımı."
+      },
+      "id": {
+        "title": "AllY · Jin v0.1.1 — Suara lonceng lembut di pembuka dan pencatatan versi terpadu",
+        "summary": "Audio layar pembuka diperbarui dan pelacakan versi SemVer disatukan di jendela aplikasi, peluncur asli, panduan 16 bahasa, dan GitHub Releases.",
+        "added": [
+          "Audio video pembuka diganti menjadi satu ketukan lonceng meditasi lembut tepat saat dua lingkaran bertemu (0,78 dtk) dengan pudar perlahan dan volume lebih nyaman (puncak −15 dB, turun dari −0,7 dB).",
+          "Sinkronisasi SemVer (0.1.1) diterapkan pada build Electron, AllY.exe / AllY-Guide.exe, konfigurasi klien, CHANGELOG.md, dan riwayat versi 16 bahasa."
+        ],
+        "knownLimits": [],
+        "nextFocus": "Penghentian seketika jembatan latar saat jendela ditutup dan penanganan lampiran umpan balik penuh di server."
+      }
+    },
     {
       "version": "v0.1",
       "date": "2026-11-23",

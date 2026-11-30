@@ -1,8 +1,9 @@
 {
   "name": "dzhinni-most",
   "private": true,
-  "version": "0.1.0",
-  "description": "Мост Джинни: окно на ноутбуке <-> сессия Claude Code клиента (канал MCP)",
+  "version": "0.1.3",
+  "license": "MIT",
+  "description": "Мост Джинни: окно на ноутбуке <-> сессия локального ИИ-ассистента",
   "type": "module",
   "engines": {
     "node": ">=24"

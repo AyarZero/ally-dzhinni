@@ -52,20 +52,19 @@ Connect at least one option to get started. In **Auto** mode, the system selects
 
 ## Installation and launch (Windows 10/11)
 
-**Before installing, make sure the following are already installed and available in `PATH`:**
-1. **Node.js 24+** (with support for the built-in `node:sqlite` module)
-2. **Python 3**
-3. **Git**
-4. Internet access for the initial build (`npm ci` and the Electron download), plus at least one connected AI engine or key.
+Installation needs internet access on Windows 10/11. You can connect an AI account after AllY opens.
 
 Choose any of these three installation methods:
 
 ### Method 1 — ZIP archive and a familiar `.exe`
-1. Download the repository ZIP archive and extract it to a short path without Cyrillic characters, such as `C:\AllY`.
-2. Double-click **`AllY.exe`**—on first launch it checks for `node` 24+, `python`, and `git`, installs dependencies, downloads Electron, builds the **`programma\Dzhinni.exe`** executable, creates an **`AllY`** desktop shortcut, and opens the app window.
-  *If Windows SmartScreen warns about a new unsigned `.exe`, click **More info → Run anyway** (full launcher source code is in `docs/launchers/`, or run `.\ustanovka.ps1` directly).*
-3. Next time, launch the app by double-clicking **`AllY.exe`**, the **`AllY`** desktop shortcut, or **`programma\Dzhinni.exe`** directly. To open the interactive guide and version history in a separate app window, run **`AllY-Guide.exe`**.
-4. On first launch, a three-step setup wizard opens—connect your preferred AI engine and send your first message.
+1. Download the ZIP from [GitHub Releases](https://github.com/AyarZero/ally-dzhinni/releases), extract it fully, and open **`AllY.exe`**.
+2. Choose a writable installation folder. AllY checks Git, Python 3, Node.js 24+ and npm, tries to install missing tools through `winget`, and downloads app packages and Electron. Use the **AllY** desktop shortcut next time.
+3. Open **Connections** in the setup guide. Pick the account you want to use, follow its installation and sign-in steps, and check the connection. You can also explore without signing in and reopen the guide from the AI menu beside the message field.
+4. Choose a verified connection, open the example in chat, then press **Send**. The folder button beside the AllY name selects your project's files. The installation folder holds AllY, its chat history and memory.
+
+**If setup stops.** Check the source of the ZIP if Windows warns that the launcher is unsigned. To use PowerShell instead, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\ustanovka.ps1`, then open `programma\Dzhinni.exe`. If `winget` is unavailable, setup names the missing tool and where to get it. Install it, then retry. For startup diagnosis, see `.ally-data\server.err.log` in the installation folder.
+
+**Upgrade from v0.1.1.** Close the old AllY window, extract the new ZIP beside it, open the new `AllY.exe` and select the existing installation folder. Setup preserves its chat, memory, and settings.
 
 ### Method 2 — terminal commands (PowerShell / cmd)
 Open PowerShell and run these commands in order:

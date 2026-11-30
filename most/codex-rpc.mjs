@@ -1,9 +1,10 @@
 import { createInterface } from 'node:readline'
 import { startCodex } from './codex-cli.mjs'
+import { chromeToolArgs } from './chrome-tool.mjs'
 
-export function codexRpc({ cwd, start = startCodex, timeout = 20000, env,
+export function codexRpc({ cwd, start = startCodex, timeout = 20000, env, experimental = false,
   onNotification = () => {}, onFailure = () => {} }) {
-  const child = start(['app-server', '--stdio'], { cwd, ...(env && { env }) })
+  const child = start(['app-server', '--stdio', ...chromeToolArgs(env)], { cwd, ...(env && { env }) })
   const pending = new Map()
   let seq = 0, closed = false
   function failAll(error) {
@@ -45,7 +46,8 @@ export function codexRpc({ cwd, start = startCodex, timeout = 20000, env,
       child.stdin.write(JSON.stringify({ id, method, params }) + '\n')
     })
   }
-  const ready = send('initialize', { clientInfo: { name: 'dzhinni_resource', title: 'Джинни — ресурс Codex', version: '1.0.0' } })
+  const ready = send('initialize', { clientInfo: { name: 'dzhinni_resource', title: 'Джинни — ресурс Codex', version: '1.0.0' },
+    ...(experimental ? { capabilities: { experimentalApi: true } } : {}) })
     .then(() => child.stdin.write(JSON.stringify({ method: 'initialized' }) + '\n'))
   return { child, get closed() { return closed }, close,
     async request(method, params = {}) { await ready; return send(method, params) } }

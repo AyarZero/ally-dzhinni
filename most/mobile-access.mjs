@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync, renameSync, chmodSync } from 'n
 import { join } from 'node:path';
 
 export const SESSION_MS = 7 * 24 * 60 * 60 * 1000;
+export const SESSION_RENEW_INTERVAL_MS = 24 * 60 * 60 * 1000;
 export const PAIR_MS = 10 * 60 * 1000;
 export const COOKIE = '__Host-dzhinni_mobile';
 const random = () => randomBytes(32).toString('base64url');
@@ -72,6 +73,19 @@ export function createAccessStore(dataDir, clock = Date.now) {
     },
     authenticated(token) {
       prune(); return !!token && state.sessions.some(s => equalSecret(s.hash, hash(token)));
+    },
+    renew(token) {
+      prune();
+      if (!token) return false;
+      const digest = hash(token);
+      const session = state.sessions.find(s => equalSecret(s.hash, digest));
+      const now = clock();
+      if (!session || session.expiresAt > now + SESSION_MS - SESSION_RENEW_INTERVAL_MS) return false;
+      const previousExpiry = session.expiresAt;
+      session.expiresAt = now + SESSION_MS;
+      try { save(); }
+      catch (error) { session.expiresAt = previousExpiry; throw error; }
+      return true;
     },
     exchange(token) {
       prune();
