@@ -1,4 +1,3 @@
-// Main Jinny control plane. Only native subscription CLIs (Codex, Claude Code); no server/API of other engines.
 import { mkdir, readFile, writeFile, rename, appendFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
@@ -29,6 +28,9 @@ import { helperRoster } from './helper-policy.mjs'
 import { quotaMetadata, consumeCodexReset } from './executor-probes.mjs'
 import { createWorkspaceStore } from './workspace-store.mjs'
 import { createProviderActions } from './direct-provider-actions.mjs'
+import { claimDelegation, finishDelegation, hasDelegation, reviewDelegation, reviewedDelegations } from '../core/task-delegations.mjs'
+import { acceptPipeline, pipelineDispatch, pipelineSnapshot, planPipeline, resumePipeline } from '../core/task-pipeline.mjs'
+import { workMap } from './helper-activity.mjs'
 import { chronicleBridge, chronicleOutbox } from './chronicle-bridge.mjs'
 
 import { providerStatus } from './direct-provider-status.mjs'
@@ -60,16 +62,11 @@ export async function directProvider(options) {
 async function createDirectProvider({ repo, storage, core, generation, workspace = null, parked = [], push = () => {}, say, hod = () => {},
   turns = nativeLocalTurns, compactTurn = codexCompact, dshCompactTurn = dshCompact, pollMs = 2000, quotaPollMs = 60000, reconnectMs = 5000, onReceived = null, stallProbe = null,
   recordChronicle = turns === nativeLocalTurns ? chronicleBridge({ root: repo, engine: 'dzhinni' }).record : null,
-  accountQuota = turns === nativeLocalTurns ? quotaMetadata : null, liveQuotaPollMs = 30000 }) {
+  accountQuota = turns === nativeLocalTurns ? quotaMetadata : null, liveQuotaPollMs = 30000, readPiProbeMarker, readChromeStatus, piPilotKey, piPilotBaseUrl }) {
   if (!core) throw new Error('Прямым исполнителям требуется TaskCore')
-  // Пауза исполнителя (механизм остался общим). Живой мост берёт
-  // список из most/parked.json (server.mjs). Исполнитель на паузе не виден в окне, задачи не получает;
-  // код, вход и настройки модели целы. Вернуть — убрать имя из parked.json и перезапустить мост.
   const PARKED = new Set(parked)
   const ACTIVE = DIRECT_EXECUTORS.filter(id => !PARKED.has(id))
-  // a parked engine was still probed before turns (17 s per turn). It is not checked at all now.
   if (Array.isArray(core.enabledExecutors)) core.enabledExecutors = core.enabledExecutors.filter(id => !PARKED.has(id))
-  // Ручной выбор исполнителя на паузе держал бы очередь вечно — переводим на «Авто».
   if (PARKED.has(core.selection?.options?.().preference)) await core.selection.save({ mode: 'auto' })
   await mkdir(storage, { recursive: true })
   const file = join(storage, 'engine.json')
@@ -86,11 +83,9 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     if (exec === 'claude') return saved.claudeContext?.usedTokens ?? null
     return null
   }
-  // Older files have no policy: defaults reproduce the previous turn cap (3).
   let policyMissing = saved.contextPolicy === undefined
   try { saved.contextPolicy = normalizeContextPolicy(saved.contextPolicy) }
   catch { saved.contextPolicy = defaultContextPolicy(); policyMissing = true }
-  // Load cached CLI model catalog before normalizing saved executor settings.
   if (turns === nativeLocalTurns) loadCachedModelCatalog(storage)
   let settingsMissing = saved.executorSettings === undefined
   try { saved.executorSettings = normalizeExecutorSettings(saved.executorSettings, defaultExecutorSettings()) }
@@ -133,16 +128,12 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
   }
   const receiptPending = new Set()
   let activeTaskId = null
-  // в лимит стрелка «отправить сейчас» мигала — признак зависел от короткой проверки очереди
-  // (dispatching, раз в 2 с). Теперь: пока выбранный исполнитель стоит в лимите, стрелки нет вовсе (отправка
-  // ничего не даст, очередь уйдёт сама после сброса); в остальное время проверка очереди стрелку не гасит.
   let quotaWait = false
   let compactSaving = null, compactStoreUnknown = false, compacting = false, compactJob = null
   const scheduledCompaction = () => Object.values(saved.contextCompactionRequests || {}).find(row =>
     ['native', 'handoff'].includes(row.mode) && row.state === 'scheduled')
   const isActive = () => busy || dispatching || compacting || !!compactSaving || expediting || reordering || stopping || !!steering || codexSwitching || workspaceSwitching || receiptPending.size > 0
   const codexCompactionEligibility = () => eligibility(core.registry.row('codex'), { preference: 'codex' })
-  // Drain blocks new turns in pump. An existing turn may still accept follow-ups.
   const canSteer = () => busy && !paused && !stopping && !expediting && !closed &&
     executor !== 'antigravity' &&
     !Object.values(saved.contextCompactionRequests || {}).some(row => row.taskId === activeTaskId && row.state !== 'completed') && child?.canSteer === true && typeof child.steer === 'function'
@@ -158,11 +149,7 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     input.state = outcome === 'queued' ? 'prepared' : outcome
     if (outcome === 'queued') { delete input.parentId; input.liveRejected = true }
   }
-  // error is what the window shows; paused is the only state that stops the queue.
-  // An uncertain turn must never replay its own message, but later messages are independent.
-  // Исполнитель ушедшего движка в старом engine.json не считается текущим.
   let executor = ACTIVE.includes(saved.directExecutor) ? saved.directExecutor : null, error = '', waiting = '', paused = false
-  // What the current (or next) turn is allowed to do, and whose shift explains a read-only turn.
   let readOnly = false, writer = null, shift = null
   const persist = () => {
     saved.directExecutor = executor
@@ -187,12 +174,8 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     })
   }
   if (policyMissing || settingsMissing) void persist()
-  // Delivery may have reached an old or killed process. Never migrate it by replay.
-  // Recovery stays in needsReview and the task journal, not in the conversation's global error.
   for (const item of [...saved.queue]) {
     const task = core.store.get(item.taskId)
-    // SQLite is committed before engine.json. A stale "prepared" snapshot is not
-    // permission to replay a delivery already claimed by a previous process.
     if (task.state === 'completed') {
       saved.queue = saved.queue.filter(value => value !== item)
       continue
@@ -206,7 +189,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
       if (!saved.receipts[item.id]?.receivedAt) stageChronicle(item.id, 'message.delivery_unknown')
       continue
     }
-    // SQLite commits before the queue snapshot; recover linked inputs from its durable record.
     if (!task.attempts.length && core.store.events(item.taskId).some(event => event.kind === 'input.attached')) {
       if (task.state === 'completed') { saved.queue = saved.queue.filter(value => value !== item); continue }
       if (task.state === 'queued') { item.state = 'prepared'; delete item.parentId; item.liveRejected = true; continue }
@@ -220,7 +202,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     if (item.ticket) await core.fail(item.ticket, { kind: 'transport_unknown', stoppedConfirmed: false,
       reason: 'direct_restart_requires_reconciliation' }).catch(() => {})
   }
-  // старое «неизвестно» — в архив рядом, хвосты завершённых задач — прочь.
   for(const row of Object.values(saved.contextCompactionRequests || {})) {
     if((row.mode==='native' || row.mode==='handoff') && row.state==='running') row.state='unknown'
     if(row.mode!=='native' && row.mode!=='handoff') row.state='cancelled'
@@ -244,7 +225,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     saved.antigravityContext = null
   }
   await persist()
-  // A successful Claude session may answer later when its background work finishes.
   if (say && turns === nativeLocalTurns) onLateClaude(({ text, session }) => {
     if (closed || !session || session !== saved.conversation?.sessions?.claude?.id) return
     const clean = splitOcenka(text).text
@@ -261,10 +241,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
   function steerPending() {
     if (steering || !canSteer() || reordering) return steering
     const parent = saved.queue.find(value => value.state === 'sending' && !value.parentId)
-    // an old message waiting since the limit (11:15, not tied to this turn) stood first in the queue,
-    // and the live check looked only at the first one — пользователь's message to the running turn waited behind it.
-    // Like the terminal: a message written to THIS turn goes into it, whatever older items wait for their own turn.
-    // «/compact» и другие команды в идущий ход не подмешиваются: им нужен свой ход (komandy-claude.mjs).
     const input = saved.queue.find(value => value.state === 'prepared' && !receiptPending.has(value.id) && !value.liveRejected && !value.flushBatch &&
       !value.assigned && !value.command && value.continueOf === activeTaskId)
     if (!parent || !input || !['auto', executor].includes(core.selectionStatus().mode)) return null
@@ -291,35 +267,27 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     return steering
   }
   async function refresh(background = false) {
-    if (!refreshing) refreshing = Promise.all([
+    if (!refreshing) refreshing = Promise.resolve(liveQuotaRefresh).then(() => Promise.all([
       core.refresh(background),
-      accountQuota ? Promise.resolve(liveQuotaRefresh).then(() => codexAccounts.probeAll()).catch(() => null) : null
-    ]).catch(failure => { waiting = 'Не удалось проверить доступность: ' + failure.message })
+      accountQuota ? codexAccounts.probeAll().catch(() => null) : null
+    ])).catch(failure => { waiting = 'Не удалось проверить доступность: ' + failure.message })
       .finally(() => { refreshing = null; emit() })
     return refreshing
   }
-  // модель агрегатора (OpenRouter) у Claude Code не зависит от подписки Anthropic —
-  // её вход, лимиты и блоки по квоте к такому ходу не относятся (ключ и пакет свои).
-  // reserveRoute: запасной ход через Агрегатор уже выбран — на время резерва ядро видит Claude Code доступным.
   let reserveRoute = false
   function viaTokenator(row) {
-    // Исполнитель на паузе для ядра «без сведений» → не доступен, задачи ему не идут.
     if (PARKED.has(row.executor)) return { ...row, observation: null }
     if (row.executor !== 'claude' || !row.observation) return row
     if (!reserveRoute && !isTokenator(saved.executorSettings.claude?.model)) return row
     return { ...row, blocks: [], observation: { ...row.observation, observedAt: Date.now(), service: 'available',
       auth: 'authenticated', modelAvailable: true, quota: { state: 'unknown', windows: [] } } }
   }
-  // One lens for both the bridge's own route and TaskCore's controller decision.
   core.registry.view = viaTokenator
   function paidAllowed(slot) {
     try { return createNeuroTeam({ storage, initialHelperRoster: helpers.snapshot() }).canLaunch(slot) } catch { return false }
   }
-  // Первый круг: собственное решение по задаче на основе свежего статуса подчинённых.
-  // Неизвестные возможности (например, глубина рассуждений) сюда не подаются.
   function routeFor(item) {
     const rows = core.registry.list().filter(row => ACTIVE.includes(row.executor))
-    // Claude Code enters Auto only after a live check; an explicit owner choice is enough on its own.
     const { claudeVerified, preference: mode, order } = core.selection.options()
     const preference = item.assigned ?? mode
     const excludedPaid = new Set()
@@ -337,8 +305,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     return reserveFor(item, route, candidates, preference) ??
       (excludedPaid.size ? { ...route, fallbackOrder: order.filter(id => !excludedPaid.has(id)) } : route)
   }
-  // Запасной: в «Авто» нет ни одного доступного по ПОДТВЕРЖДЁННОЙ причине (лимиты, вход,
-  // бюджет) → ход берёт Claude Code на модели агрегатора (OpenRouter). Устаревшие сведения — не повод: ядро их обновит.
   const UNKNOWN = ['status_stale', 'status_unknown', 'refresh_required']
   function reserveFor(item, route, candidates, preference) {
     if (preference !== 'auto' || route.source !== 'jinny' || !candidates.length) return null
@@ -354,9 +320,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
       reason: 'запасной: Агрегатор · ' + model.slice('tokenator:'.length) + ' (' +
         candidates.map(row => `${row.executor} — ${row.reason}`).join('; ') + ')' }
   }
-  // упёрлись в лимит, в переписку сразу приходит ответ, когда он
-  // обновится; сообщения ждут на компьютере и после сброса уходят одним ходом (склейка в pump).
-  // Одно уведомление на остановку очереди: ключ — первое ждущее сообщение.
   const QUOTA_REASONS = ['blocked_quota', 'quota_exhausted', 'budget_low']
   function quotaReset(row, now) {
     const times = [...(row.blocks ?? []).filter(block => block.kind === 'quota').map(block => block.until),
@@ -464,13 +427,9 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     }
     const prepared = saved.queue.filter(value => value.state === 'prepared' && !receiptPending.has(value.id))
     if (!prepared.length) { clearReconnect(); return }
-    // Сообщение с картинкой при несовместимом исполнителе (images_unsupported) не должно вечно запирать
-    // обычные текстовые сообщения за собой.
     const firstRoute = prepared[0].images?.length ? routeFor(prepared[0]) : null
     const imageBlockedHead = !!firstRoute && !firstRoute.executor && /images_unsupported|картинки/.test(firstRoute.reason || '')
     const item = (imageBlockedHead && prepared.find(value => !(value.images?.length) && routeFor(value).executor)) || prepared[0]
-    // накопленное в очереди (лимиты кончились, ход шёл) уходит ОДНИМ ходом —
-    // нейросеть читает всё, что он писал, и продолжает, как в терминале. Раньше склейка была только после «стоп».
     const inputs = [item]
     let length = item.content.length, images = item.images?.length || 0
     for (const next of prepared.slice(prepared.indexOf(item) + 1)) {
@@ -478,7 +437,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
         : !next.flushBatch && (next.continueOf ?? null) === (item.continueOf ?? null)
       if (!sameBatch || next.assigned !== item.assigned || item.command || next.command ||
           length + next.content.length > 100000 || images + (next.images?.length || 0) > 20) break
-      // Не приклеивать сообщение с картинкой к текстовому, если картинки не поддерживает текущий исполнитель.
       if (next.images?.length && !images && !routeFor({ ...item, images: next.images }).executor) break
       inputs.push(next); length += next.content.length; images += next.images?.length || 0
     }
@@ -487,7 +445,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     dispatchDone = new Promise(resolve => { finishDispatch = resolve })
     try {
       const route = routeFor({ ...item, content: inputs.map(value => value.content).join('\n\n'), images: inputs.flatMap(value => value.images || []) })
-      // Старый маршрут (особенно запасной) не должен пережить новое решение: модель хода берётся из него.
       item.route = route.executor ? route : null
       if (route.executor) {
         hod({ text: 'Маршрут: ' + route.executor + ' — ' + route.reason, at: Date.now() })
@@ -524,12 +481,10 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
       item.ticket = ticket; item.state = 'sending'; executor = ticket.executor; busy = true; activeTaskId = ticket.taskId
       for (const input of inputs.slice(1)) attach(input, item)
       let dAt = Date.now(); for (const inp of inputs) onReceived?.(inp.id, dAt++, { provisional: true })
-      // A previous uncertain task remains in needsReview, not in the active turn's error.
       error = ''
       readOnly = ticket.readOnly === true; writer = ticket.writer ?? null
       waiting = readOnly ? 'Рабочую папку держит ' + (writer?.agent || 'другая смена') + ': этот ход только чтением, без записи.'
         : ''
-      // черновик оборванного хода лежал в engine.json и мелькал на телефоне в начале нового.
       if (saved.currentTask?.draft) delete saved.currentTask.draft
       await persist(); emit()
       const turnExecutor = executor
@@ -542,7 +497,7 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
             responseId: `${generation}:${ticket.attemptId}:${++replyNo}`,
             replyTo: [...new Set([item.id, ...inputs.map(input => input.id), ...saved.queue.filter(input => input.parentId === item.id && input.state === 'sending').map(input => input.id)])],
           })
-        }, hod, emit, turns, onReceived, onDelivery: stageDelivery, isCurrent, providerStatus: status,
+        }, hod, emit, turns, onReceived, onDelivery: stageDelivery, isCurrent, providerStatus: status, readPiProbeMarker, readChromeStatus, piPilotKey, piPilotBaseUrl,
         ...(stallProbe ? { stallProbe } : {}),
         onChild: value => { child = value } }).then(async result => {
         await steering
@@ -551,7 +506,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
           if (result.ok) saved.queue = saved.queue.filter(value => value !== input)
         }
         error = result.ok || result.handoff ? '' : result.error
-        // The turn is over: an old "folder is busy" line must not outlive it.
         readOnly = false; writer = null
         if (result.handoff) waiting = 'Исполнитель не начал работу — передаю сохранённую задачу другому.'
         else waiting = ''
@@ -565,7 +519,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
           emit(); if (!closed) void pump()
         })
     } catch (failure) {
-      // Could not even reserve the dispatch: stop and let the owner clear it explicitly.
       paused = true; error = 'Задача сохранена; отправка требует проверки: ' + failure.message; emit()
     } finally { dispatching = false; finishDispatch(); dispatchDone = null }
   }
@@ -592,7 +545,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
       await writes
       return { ...saved.receipts[id], duplicate: true }
     }
-    // Прямое назначение «codex: …» / «claude: …» — директива маршрута, а не часть запроса исполнителю.
     const found = ASSIGN_PREFIX.exec(content)
     const assignedName = found ? normalizeAssignedExecutor(found[1]) : null
     const prefix = assignedName && !PARKED.has(assignedName) ? found : null  // «имя:» исполнителя на паузе — обычный текст
@@ -601,8 +553,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     const { task } = core.controller.submit({ requestKey: 'msg:' + id, commandId: 'create:msg:' + id,
       userRequest: text, goal: text.slice(0, 500), acceptance: ['Ответ исполнителя получен'],
       rules: ['coordination/CORE.md', 'CLAUDE.md'], constraints: { paidApiBudget: 0, images: images.length > 0 } })
-    // A message sent while a turn runs continues that task's session at its next step;
-    // an explicit «codex:»/«claude:» assignment stays a separate task.
     const continueOf = !prefix && busy ? activeTaskId : null
     const command = !prefix && !!parseCommand(text)
     if (context?.deferDispatch) receiptPending.add(id)
@@ -649,7 +599,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     if (compacting || scheduledCompaction()) {
       throw new Error('Сообщение сохранено и уйдёт после сжатия контекста')
     }
-    // The queue check (dispatching) and child attach (busy && !child) are short: wait them out instead of answering 409.
     for (let waited = 0; dispatching && waited < 10000; waited += 100) await new Promise(done => setTimeout(done, 100))
     for (let waited = 0; !closed && !draining && busy && !child && waited < 5000; waited += 100) await new Promise(done => setTimeout(done, 100))
     if (draining) throw new Error('Мост перезапускается, сообщение уйдёт сразу после перезапуска')
@@ -660,7 +609,6 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     expediting = true
     try {
       const item = saved.queue.find(value => value.id === messageId)
-      // Never overlap writers: the runner must finish and release its shift before pump can dispatch.
       if (busy) {
         const running = job
         const active = saved.queue.find(value => value.state === 'sending')
@@ -695,10 +643,7 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     if ((hasMode || hasExecutors) && codexSwitching) throw new Error('Сначала дождись переключения аккаунта Codex')
     if (!hasMode && !hasPolicy && !hasExecutors) throw new Error('Нет изменений: Выбери исполнителя, модель или порог контекста')
     if (hasMode && !['auto', ...DIRECT_EXECUTORS].includes(data.mode)) throw new Error('Выбери Авто, Codex, Claude Code, DeepSeek Harness или Antigravity')
-    // исполнитель на паузе (parked.json) вручную не выбирается — ход ушёл бы
-    // в выключенный движок. Вернуть — убрать имя из parked.json, как и прежде.
     if (hasMode && PARKED.has(data.mode)) throw new Error(`Исполнитель ${data.mode} на паузе (parked.json) — выбери Авто или другого исполнителя`)
-    // Validate every part before applying any of them: a rejected model must not keep a new threshold.
     const policy = hasPolicy ? normalizeContextPolicy(data.contextPolicy, saved.contextPolicy) : saved.contextPolicy
     const executors = hasExecutors ? normalizeExecutorSettings(data.executorSettings, saved.executorSettings) : saved.executorSettings
     const prevAgyModel = agyModel()
@@ -709,16 +654,12 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     else if (!busy) void pump()
     return status()
   }
-  // Список для «/» в окне и на телефоне: свои команды Джинни + присланные Claude (komandy-claude.mjs).
   const commands = () => ({ at: saved.claudeCommands?.at || null,
     list: commandList(saved.claudeCommands?.list, { executor: core.selectionStatus?.()?.mode || 'auto' }) })
-  // Тихий текстовый ход для летописца: та же маршрутизация, что у хода пользователя, без переписки.
   const tekst = turns === nativeLocalTurns ? tekstHod({ repo, storage, route: () => routeFor({ content: '', images: [] }),
     settings: () => saved.executorSettings }) : null
   async function checkLogin() { await refresh(); if (!busy) void pump(); return status() }
   async function retry() {
-    // Explicit owner action: clear the pause and continue the queue. Unknown messages
-    // are never re-sent; only the messages prepared after them are dispatched.
     if (!busy) { paused = false; error = '' }
     await refresh(); if (!busy) void pump(); return status()
   }
@@ -766,22 +707,38 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     getShift: () => shift, setShift: v => { shift = v },
     currentTokensFor, isActive, clearReconnect, persist, emit, refresh, pump, hod, status,
   })
-  // This interval runs ordinary code only. No task means no model invocation.
   const timer = setInterval(() => { if (!closed) { void chronicle.flush(); void pump() } }, pollMs); timer.unref()
-  // Refresh subscription metadata, never invoke a model just to update the phone's limits.
   const quotaTimer = setInterval(() => {
     if (!closed && !busy && !liveQuotaRefresh && !dispatching && !compacting && !steering && !codexSwitching && !saved.queue.some(row => row.state === 'prepared')) void refresh(true)
   }, quotaPollMs); quotaTimer.unref()
-  const liveQuotaTimer = accountQuota ? setInterval(() => {
-    if (closed || !busy || executor !== 'codex' || refreshing || liveQuotaRefresh) return
-    liveQuotaRefresh = codexAccounts.probeActive().catch(() => {}).finally(() => { liveQuotaRefresh = null })
-  }, liveQuotaPollMs) : null
-  liveQuotaTimer?.unref()
+  const liveQuotaTimer = setInterval(() => {
+    if (closed || !busy || refreshing || liveQuotaRefresh) return
+    if (executor === 'codex' && accountQuota) {
+      liveQuotaRefresh = codexAccounts.probeActive().catch(() => {}).finally(() => { liveQuotaRefresh = null })
+    } else if (executor === 'antigravity' && ACTIVE.includes('antigravity') && typeof core.refreshExecutor === 'function') {
+      liveQuotaRefresh = core.refreshExecutor('antigravity', { fresh: true, background: true })
+        .then(() => { if (!closed) emit() })
+        .catch(() => {})
+        .finally(() => { liveQuotaRefresh = null })
+    }
+  }, liveQuotaPollMs)
+  liveQuotaTimer.unref()
   if (turns === nativeLocalTurns && process.env.DZHINNI_NO_MODEL_DISCOVERY !== '1') {
     void refreshModelCatalog({ storage, onUpdate: () => { if (!closed) emit() } }).catch(() => {})
   }
   void refresh().then(() => { actions.warmStartup() })
   return { status, storage, enqueue, dispatchQueued: messageId => { receiptPending.delete(messageId); emit(); void pump() }, delivery, expedite, cancelTask, taskBoard, reorderTasks,
+    claimDelegation: input => claimDelegation(core.store, input), finishDelegation: input => finishDelegation(core.store, input),
+    reviewDelegation: input => reviewDelegation(core.store, input),
+    reviewedDelegations: cutoff => reviewedDelegations(core.store, cutoff),
+    pipelineDispatch: (taskId, step) => pipelineDispatch(core.store, taskId, step),
+    pipeline: (action, input) => {
+      if (action === 'plan') return planPipeline(core.store, input)
+      if (action === 'accept') return acceptPipeline(core.store, input)
+      if (action === 'resume') return resumePipeline(core.store, input)
+      return core.store.transaction(() => pipelineSnapshot(core.store, input.taskId), true)
+    },
+    hasDelegation: (taskId, digest) => hasDelegation(core.store, taskId, digest),
     compactContext: actions.compactContext, compactStatus: actions.compactStatus, drain: actions.drain, commands, tekst, settings, checkLogin, retry,
     feedback: actions.feedback, shiftState: actions.shiftInfo, releaseShift: actions.releaseShift, stop,
     codexAccountAction: actions.codexAccountAction, setHelper: actions.setHelper, setWorkspace: actions.setWorkspace, workspaceStore,

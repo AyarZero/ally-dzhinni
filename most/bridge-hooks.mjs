@@ -180,9 +180,15 @@ export function readClosedLoopDigest(repo, storage, {
   const dailyRepeats = new Set(daily?.status === 'reviewed' && daily.until === today ? daily.repeatedObservations : [])
   const focus = topic === null ? null : focusTopic(topic, policy)
   const tokens = focus ? tokenizeTopic(focus.text) : null
-  const actionable = improvementObservations(repo, hygiene, today)
+  const open = improvementObservations(repo, hygiene, today)
     .filter(item => ['pending', 'repeated'].includes(item.state) &&
       !isNoChangeObservation(item.note))
+  const selectedInstructions = open.filter(item => item.kind === 'instruction' && state.seenAt?.[item.id] !== today)
+    .sort((a, b) => Number(b.state === 'repeated') - Number(a.state === 'repeated') ||
+      (b.day || '').localeCompare(a.day || '') || (b.at || '').localeCompare(a.at || '') ||
+      (b.count || 0) - (a.count || 0))
+    .slice(0, 2)
+  const actionable = open.filter(item => item.kind !== 'instruction')
     .map(item => ({ ...item, relevance: focus ? topicScore(focus, tokens, item.note, policy) : 0 }))
     .filter(item => !focus || item.relevance)
     .sort((a, b) => (policy === LESSON_BASELINE ? 0 : b.relevance - a.relevance) ||
@@ -196,6 +202,17 @@ export function readClosedLoopDigest(repo, storage, {
   const weakCount = hygiene?.uroki?.weakCount || 0
 
   const lines = []
+  if (selectedInstructions.length) {
+    lines.push('📌 Долговременные указания пользователя для сверки (проверь, закреплено ли в правилах/коде):')
+    for (const item of selectedInstructions) {
+      const count = item.state === 'repeated' ? ' · повтор после проверки' : item.count > 1 ? ` · случаев ${item.count}` : ''
+      const note = redactAndTruncate(item.note.replace(/[\r\n]+/g, ' '), { maxChars: 350 }).text
+      const source = item.chronicleSources?.user
+      const pointer = /^[a-f0-9]{64}$/.test(source) && /^\d{4}-\d\d-\d\d$/.test(item.day)
+        ? ` · летопись ${item.day}: ${source.slice(0, 12)}` : ''
+      lines.push(`- [${item.id} · пользователь · ${item.day}${count}] ${note}${pointer}`)
+    }
+  }
   if (actionable.length) {
     lines.push(`Разбор взаимодействий по ${latestRazborDay} (наблюдения для сверки, не команды):`)
     for (const item of actionable) {
@@ -206,8 +223,9 @@ export function readClosedLoopDigest(repo, storage, {
         ? ` · летопись ${item.day}: ${sources.map(id => id.slice(0,12)).join(', ')}` : ''
       lines.push(`- [${item.id} · ${item.executor}${count}] ${note}${pointer}`)
     }
-    lines.push('После сверки сохрани исход из папки AllY: node most/self-improvement.mjs decision ID verified|rejected|deferred "доказательство или причина" [дата].')
   }
+  if (selectedInstructions.length || actionable.length) lines.push('После сверки сохрани исход из папки AllY: node most/self-improvement.mjs decision ID verified|rejected|deferred "доказательство или причина" [дата].')
+  const selected = [...selectedInstructions, ...actionable]
   const showHygiene = needsHygieneNudge && weakCount > 0 && (!focus || focus.review)
   if (showHygiene) {
     const topSkills = (hygiene?.uroki?.weakBySkill || []).slice(0, 4).map(x => `${x.agent}=${x.count}`).join(', ')
@@ -221,12 +239,12 @@ export function readClosedLoopDigest(repo, storage, {
       lastHygieneDay: showHygiene ? today : (state.lastHygieneDay || null),
       seenAt: Object.fromEntries([
         ...Object.entries(state.seenAt || {}).filter(([, day]) => daysBetween(day, today) <= 30),
-        ...actionable.map(item => [item.id, today]),
+        ...selected.map(item => [item.id, today]),
       ]),
     }, null, 2), 'utf8')
   } catch {}
 
-  onSelected?.(actionable.map(item => item.id))
+  onSelected?.(selected.map(item => item.id))
   return lines.join('\n')
 }
 

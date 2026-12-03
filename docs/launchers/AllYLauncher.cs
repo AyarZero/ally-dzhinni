@@ -13,8 +13,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("AllY")]
 [assembly: AssemblyDescription("AllY · Джинни — локальный клиент")]
 [assembly: AssemblyProduct("AllY · Джинни")]
-[assembly: AssemblyVersion("0.1.3.0")]
-[assembly: AssemblyFileVersion("0.1.3.0")]
+[assembly: AssemblyVersion("0.1.4.0")]
+[assembly: AssemblyFileVersion("0.1.4.0")]
 
 namespace AllYLaunchers
 {
@@ -322,7 +322,6 @@ namespace AllYLaunchers
                                         Thread.Sleep(180);
                                     if (!File.Exists(readyFile))
                                     {
-                                        if (launched != null && !launched.HasExited) KillProcessTree(launched);
                                         form.MarkError("Не удалось подтвердить запуск AllY", "Проверь, не осталось ли открытым другое окно AllY. Закрой его и нажми «Повторить». Журнал запуска: .ally-data\\server.err.log.");
                                         return;
                                     }

@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+## [0.1.4] — 2026-12-02
+
+- При исчерпании квоты ход останавливается с сохранением сессии и предупреждением. После восстановления квоты тревога снимается без обрыва помощников.
+- Экономная проверка доступности нейросетей и понятные статусы очереди, связи и фоновых дел без выдуманных процентов.
+- Конвейер «Нейрокоманды»: независимая проверка результатов, запись приёмки ведущей, лимиты помощников и локальный контроль бюджета OpenRouter.
+- Шесть сохранённых тем оформления, вкладка «Дом» и автоматическая сверка долговременных указаний пользователя при разборе уроков.
+
 ## [0.1.3] — 2026-11-30
 ### Изменено
 - Окно обратной связи хранит переписку с разработчиками и запрашивает ответы при открытии.
@@ -41,6 +48,9 @@
 - Документация и интерактивный гид на 16 языках (`docs/index.html`, `AllY-Guide.exe`, `docs/readme/*`, включая RTL для `ar`/`he`, и PDF `docs/README_AllY_v0.1.pdf`).
 - Изоляция локального моста (`127.0.0.1`, проверка `Host` и `x-dzhinni: 1`, `contextIsolation: true`, `sandbox: true`).
 
-[Unreleased]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.3...HEAD
-[0.1.3]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1...v0.1.3
+[Unreleased]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.3...v0.1.4
+[0.1.3]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1...v0.1.1
 [0.1.0]: https://github.com/AyarZero/ally-dzhinni/releases/tag/v0.1

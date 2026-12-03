@@ -61,8 +61,11 @@ export function createAccessStore(dataDir, clock = Date.now) {
     status() { prune(); save(); return { origin: state.origin, sessions: state.sessions.length }; },
     setOrigin(value) {
       const origin = validOrigin(value);
-      if (origin !== state.origin) { state.pairs = []; state.sessions = []; }
-      state.origin = origin; save(); return { origin };
+      // Смена публичного адреса не должна выкидывать телефон: живые сессии остаются, сбрасываются только
+      // неиспользованные коды подключения (они привязаны к прежнему адресу). 30.11.2026: перезапуск старого
+      // туннеля переписал адрес и стёр все сессии — владельцу пришлось подключать телефон заново.
+      if (origin !== state.origin) { state.pairs = []; }
+      state.origin = origin; save(); return { origin, sessions: state.sessions.length };
     },
     pair() {
       prune(); if (!state.origin) return null;

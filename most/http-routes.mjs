@@ -33,14 +33,23 @@ import { chromeToolKey, createChromeBridge } from './chrome-bridge.mjs'
 // в отзыв разработчикам — без имён файлов человека: /f/<имя> и /fajl/<код> сводим к префиксу
 export const dlyaOtzyva = (pathname) => String(pathname).replace(/^\/(f|fajl)\/.*$/s, '/$1/…')
 
+export function formatViewContext(raw) {
+  if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return ''
+  const view = typeof raw.view === 'string' ? raw.view.trim().slice(0, 40) : ''
+  const viewLabel = (typeof raw.viewLabel === 'string' ? raw.viewLabel.trim() : view).slice(0, 80) || view
+  if (!view || view === 'map') return ''
+
+  return `\n\n[Контекст открытой вкладки AllY: ${viewLabel} (${view})]`
+}
+
 export function serveWindow({ HERE, REPO, HOST, PORT, CODEX, EXTERNAL, provider, state, listeners, getChat,
   repoState, otz, dst, vid, dokSpisok, doki, sohranitDoki,
   clip, HOD_DIR, den, istoriyaRaboty, sohranitVoprosy, remember, PUT,
   ochered, razbudit, mcp, pravkaZadachi, nazhat, push, bezPutey, log, helperBalanceReader = null, referencePicker, workspace = null, workspacePicker = null, HISTORY = null, chatSearch = null,
-  neuroTeamStorage = provider?.storage || process.env.DZHINNI_ENGINE_DATA || join(HERE, '.ally-data') }) {
+  neuroTeamStorage = provider?.storage || process.env.DZHINNI_ENGINE_DATA || join(HERE, '.ally-data'),
+  chrome = provider?.id === 'direct' || process.env.DZHINNI_PROVIDER === 'direct' ? createChromeBridge({ storage: neuroTeamStorage }) : null }) {
 /* HTTP: окно ---------- */
 const answeringQuestions = new Set()
-const chrome = provider?.id === 'direct' || process.env.DZHINNI_PROVIDER === 'direct' ? createChromeBridge({ storage: neuroTeamStorage }) : null
 // Чужие страницы в браузере не должны писать в сессию: принимаем только запросы
 // с нашим Host и с заголовком X-Dzhinni (его нельзя послать с чужого сайта без
 // предварительного запроса, на который мы не отвечаем разрешением).
@@ -67,6 +76,7 @@ const getChatSearch = () => {
 const neuroTeam = createNeuroTeam({
   storage: neuroTeamStorage,
   initialHelperRoster: provider?.status?.()?.helperRoster || null,
+  getReviews: provider?.reviewedDelegations,
 })
 
 const helperBalances = helperBalanceReader || helperResources({ file: resourceFile(neuroTeamStorage) })
@@ -82,7 +92,8 @@ if (!helperBalanceReader) {
 // (engine-server, 8798): старый канал Claude на 8794 живёт, пока жив его терминал.
 const zhizn = provider && process.env.DZHINNI_ENGINE_DATA ? oknoZhizn({ file: join(process.env.DZHINNI_ENGINE_DATA, 'okno-zakrytie.json'),
   busy: () => { const p = provider.status?.() || {}; return !!p.busy || (p.queued || 0) > 0 }, log }) : null
-if (zhizn) setInterval(() => zhizn.tick(), 15e3)
+const zhiznTimer = zhizn ? setInterval(() => zhizn.tick(), 15e3) : null
+zhiznTimer?.unref?.()
 
 // Вложения из окна (скриншоты из буфера, файлы, документы) ложатся сюда; в сессию уходят их пути
 const FILES = process.env.DZHINNI_FILES || join(HERE, '.vlozheniya')
@@ -325,8 +336,9 @@ const server = http.createServer(async (req, res) => {
       return
     }
     if (req.method === 'GET' && url.pathname === '/api/otzyvy') return json(res, 200, await otz.sostoyanie())
+    // Окно обратной связи спрашивает ответы сразу при открытии, не дожидаясь десятиминутного таймера.
     if (req.method === 'GET' && url.pathname === '/api/otzyvy/check') {
-      await otz.yashchik()
+      if (otz?.yashchik) await otz.yashchik().catch(() => {})
       return json(res, 200, await otz.sostoyanie())
     }
 
@@ -533,30 +545,42 @@ const server = http.createServer(async (req, res) => {
           pamyatka = answer ? `\n\n[окно: владелец нажал вариант ответа на вопрос id=${vOtv.id}. Продолжи по выбранному ответу.]`
             : `\n\n[окно: это ответ на вопрос id=${vOtv.id}. В этом же ходе: решение — в задача.md и letopisec.py decision; вопрос закрыт — vopros snyat; закрыт частично — vopros zadat с суженным текстом]`
         }
+        const viewNote = formatViewContext(data.viewContext)
         const content = (files.length
           ? `${text}\n\nВложения из окна (открой их Read):\n${files.map((n) => join(FILES, n)).join('\n')}`.trim()
-          : text) + (localFiles.length ? '\n\nЛокальные файлы, которыми пользователь поделился по пути (без загрузки; читай с диска):\n' + localFiles.map(f => JSON.stringify({ path: f.path, name: f.name, size: f.size })).join('\n') : '') + pamyatka
+          : text) + (localFiles.length ? '\n\nЛокальные файлы, которыми пользователь поделился по пути (без загрузки; читай с диска):\n' + localFiles.map(f => JSON.stringify({ path: f.path, name: f.name, size: f.size })).join('\n') : '') + pamyatka + viewNote
         let receipt
         if (provider) receipt = await provider.enqueue(content, files.filter(name => /\.(png|jpe?g|webp|gif|bmp)$/i.test(name)).map(name => join(FILES, name)),
           provider.status().provider === 'direct' ? { ...data.taskContext, clientMessageId: answer?.question.id ?? data.clientMessageId,
             sentAt, deferDispatch: true, files, chronicleText: text, chronicleLocalFiles: localFiles.map(file => file.name) } : data.taskContext)
         else if (PUT === 'ochered') { ochered.push(content); razbudit() }
         else await mcp.notification({ method: 'notifications/claude/channel', params: { content, meta: { chat_id: 'okno' } } })
+        if (receipt?.messageId && provider.dispatchQueued) {
+          // A lost HTTP response must release the durable queue entry even while secondary writes are pending.
+          const dispatch = () => {
+            res.off('finish', dispatch)
+            res.off('close', dispatch)
+            provider.dispatchQueued(receipt.messageId)
+          }
+          if (res.destroyed) dispatch()
+          else { res.once('finish', dispatch); res.once('close', dispatch) }
+        }
         // id телефона помнит сам мост — иначе при поставщике не-direct (его проверка
         // контекста чужих полей не берёт) запись шла без clientMessageId и пузырь «жду» на телефоне не снимался.
         const clientMessageId = answer?.question.id ?? data.clientMessageId
         const historyText = text + (localFiles.length ? '\n\n' + localFiles.map(f => `Файл на компьютере (без загрузки): ${f.name} · ${f.size} байт\n\`${f.path}\``).join('\n') : '')
-        await remember('ty', historyText, files, null, { sentAt, clientMessageId, ...receipt, ...(receipt?.clientMessageId ? {} : { clientMessageId }) })
-        if (vOtv) vOtv.otvechen = Date.now()
-        const dismissed = new Set(!answer ? openChoices.filter(q => q !== vOtv && !q.otvechen &&
-          !answeringQuestions.has(q.id) && (!receipt?.duplicate || q.at < receipt.acceptedAt)) : [])
-        if (dismissed.size) state.voprosy = state.voprosy.filter(q => !dismissed.has(q))
-        if (vOtv || dismissed.size) await sohranitVoprosy?.()
-        // Flush the durable receipt before launching the executor or its availability probes.
-        const dispatch = () => provider?.dispatchQueued?.(receipt?.messageId)
-        res.once('finish', dispatch)
-        res.once('close', dispatch)
-        if (res.destroyed) { dispatch(); return }
+        try {
+          await remember('ty', historyText, files, null, { sentAt, clientMessageId, ...receipt, ...(receipt?.clientMessageId ? {} : { clientMessageId }) })
+          if (vOtv) vOtv.otvechen = Date.now()
+          const dismissed = new Set(!answer ? openChoices.filter(q => q !== vOtv && !q.otvechen &&
+            !answeringQuestions.has(q.id) && (!receipt?.duplicate || q.at < receipt.acceptedAt)) : [])
+          if (dismissed.size) state.voprosy = state.voprosy.filter(q => !dismissed.has(q))
+          if (vOtv || dismissed.size) await sohranitVoprosy?.()
+        } catch (error) {
+          if (!receipt?.messageId || !provider.dispatchQueued) throw error
+          log('Сообщение принято, не сохранены дополнительные данные', receipt.messageId, error.message)
+        }
+        if (res.destroyed) return
         return json(res, 200, { ok: true, sentAt: receipt?.sentAt ?? sentAt, acceptedAt: receipt?.acceptedAt ?? Date.now(),
           ...(receipt?.messageId && { messageId: receipt.messageId, state: receipt.state }) })
       }
@@ -576,6 +600,7 @@ server.on('error', (e) => {
 })
 server.once('close', () => {
   clearInterval(helperRefresh)
+  clearInterval(zhiznTimer)
   if (chatSearchInstance && chatSearchInstance !== chatSearch) chatSearchInstance.close?.()
 })
 server.listen(PORT, HOST, () => log(`окно: http://${HOST}:${PORT}  репо: ${REPO}`))

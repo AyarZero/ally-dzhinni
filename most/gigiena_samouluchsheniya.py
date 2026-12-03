@@ -81,13 +81,120 @@ def parse_uroki(path: Path = UROKI_FILE) -> dict:
     }
 
 
+VERBS = r"(?:пиши|добавляй|заканчивай|завершай|говори|показывай|предлагай|сверяй|проверяй|используй|сохраняй|спрашивай|уточняй|отвечай|сообщай|указывай|начинай|делай|называй|убирай|убери|исключай|исключи|выводи|прикладывай|фиксируй|держи|выкладывай)"
+BOUNDARY = r"(?=$|[\s,!.:])"
+DURATION_CUE = re.compile(r"(?:^|[.!?]\s+)((?:(?:и|но)\s+)?(?:(?:запомни|правило)\s*[:,]\s*)?(?:всегда|никогда|впредь|отныне|в дальнейшем|с этого момента|на будущее|по умолчанию|(?:в конце |в )каждого ответа|каждый раз))" + BOUNDARY, re.I)
+DIRECTIVE_VERB = re.compile(r"^[\s,!:]*(?:(?:слышишь[,\s]+)?никогда[!,:]?\s+)?(?:не\s+)?" + VERBS + BOUNDARY, re.I)
+VERB_START = re.compile(r"(?:^|[.!?]\s+)((?:не\s+)?" + VERBS + BOUNDARY + ")", re.I)
+SENTENCE_BODY = r"(?:(?![.!?](?:\s|$))[^\n])"
+REVERSE_CUE = re.compile(r"^" + SENTENCE_BODY + r"{0,80}?(?:^|[\s,!:«\"'(])(?:в следующий раз|всегда|никогда|впредь|на будущее|по умолчанию|каждый раз|отныне|в дальнейшем|больше не)" + BOUNDARY, re.I)
+RULE_COMMAND = re.compile(r"(?:^|[.!?]\s+)((?:хватит|перестань)\s+(?:каждое\s+(?:своё\s+)?)?(?:сообщение|ответ|раз)\s+" + SENTENCE_BODY + r"+|(?:убери|добавь|запиши|запомни|закрепи)\s+(?:это\s+)?правило(?=$|[^а-яё\w])" + SENTENCE_BODY + r"*)", re.I)
+
+
+def extract_user_instructions(text):
+    fence = None
+    lines = []
+    for raw in re.split(r"\r?\n", text):
+        line = raw.strip()
+        delimiter = re.match(r"^(`{3,}|~{3,})", line)
+        if delimiter:
+            marker = delimiter[0]
+            if not fence:
+                fence = marker
+            elif line == marker and marker[0] == fence[0] and len(marker) >= len(fence):
+                fence = None
+            continue
+        lines.append("" if fence or line.startswith((">", "Ответ на твой вопрос «")) else line)
+    source = "\n".join(lines)
+    masked = re.sub(r'«[^»]*»|“[^”]*”|"[^"]*"|```[\s\S]*?```|``[\s\S]*?``|`[^`]*`',
+                    lambda m: re.sub(r"[^\n]", " ", m[0]), source)
+    candidates = []
+    for i, line in enumerate(masked.split("\n")):
+        def add(start, action_end):
+            end = re.search(r"[.!?](?=\s|$)", line[action_end:])
+            candidate = " ".join(lines[i][start:action_end + end.start() + 1 if end else None].split())
+            if not candidate or candidate.endswith("?"):
+                return
+            candidates.append((i, start, candidate))
+        for match in DURATION_CUE.finditer(line):
+            action = DIRECTIVE_VERB.match(line[match.end():])
+            if action:
+                add(match.start(1), match.end() + action.end())
+        for match in VERB_START.finditer(line):
+            if REVERSE_CUE.match(line[match.end():]):
+                add(match.start(1), match.end())
+        for match in RULE_COMMAND.finditer(line):
+            add(match.start(1), match.start(1))
+    found = {}
+    for _, _, text in sorted(candidates):
+        found.setdefault(" ".join(text.lower().split()), text)
+    return list(found.values())[:3]
+
+
+def unescape_razbor_text(s):
+    return re.sub(r"\\([\\`*\[\]_<>&])", r"\1", s)
+
+
+def instruction_id(text):
+    normalized = " ".join(text.lower().split())
+    return hashlib.sha256(("instruction:" + normalized).encode("utf-8")).hexdigest()[:16]
+
+
+def add_instruction(actionable, seen, clean_text, msg_id, event_id, at, day):
+    iid = instruction_id(clean_text)
+    occurrence = (iid, msg_id)
+    if occurrence in seen:
+        return
+    seen.add(occurrence)
+    previous = actionable.get(iid)
+    item = {
+        "id": iid, "kind": "instruction", "executor": "пользователь", "taskId": msg_id,
+        "at": at, "day": day,
+        "note": f"Указание пользователя: «{clean_text[:240]}» → сверить и закрепить в правилах или коде",
+        "chronicleSources": {"user": event_id}, "count": (previous["count"] if previous else 0) + 1,
+    }
+    if previous and datetime.fromisoformat(previous["at"].replace("Z", "+00:00")) > datetime.fromisoformat(at.replace("Z", "+00:00")):
+        item = {**previous, "count": item["count"]}
+    actionable[iid] = item
+
+
+def valid_instruction_at(at):
+    try:
+        return isinstance(at, str) and datetime.fromisoformat(at.replace("Z", "+00:00")).utcoffset() is not None
+    except ValueError:
+        return False
+
+
+def scan_chronicle_instructions(events_dir: Path, today_str: str, lookback_days: int = 7):
+    actionable, seen = {}, set()
+    today = date.fromisoformat(today_str)
+    for offset in range(lookback_days - 1, -1, -1):
+        day = (today - timedelta(days=offset)).isoformat()
+        path = events_dir / f"{day}.jsonl"
+        if not path.is_file():
+            continue
+        for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(row, dict) or row.get("role") != "user" or row.get("source") != "dzhinni-chat" or row.get("event_type") != "message.stored":
+                continue
+            msg_id, event_id, at = row.get("message_id"), row.get("event_id"), row.get("occurred_at")
+            if not isinstance(msg_id, str) or not re.fullmatch(r"msg_[a-f0-9]{32}", msg_id) or not isinstance(event_id, str) or not re.fullmatch(r"[a-f0-9]{64}", event_id) or not valid_instruction_at(at) or not isinstance(row.get("text"), str):
+                continue
+            for text in extract_user_instructions(row["text"]):
+                add_instruction(actionable, seen, text, msg_id, event_id, at, datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone().date().isoformat())
+    return {"actionableItems": list(actionable.values()), "instructionCount": len(actionable), "_instructionOccurrences": sorted(seen)}
+
+
 def scan_ocenki(ocenki_dir: Path = OCENKI_DIR, today_str: str | None = None,
                 since: str | None = None, until: str | None = None) -> dict:
     """Собрать сводку по razbor-*.md и незакрытым дням *.jsonl."""
     if today_str is None:
         today_str = date.today().isoformat()
     if not ocenki_dir.is_dir():
-        return {"latestRazborDay": None, "actionableCount": 0, "actionableItems": [], "missingRazborDays": [], "razborCount": 0}
+        return {"latestRazborDay": None, "actionableCount": 0, "instructionCount": 0, "actionableItems": [], "missingRazborDays": [], "razborCount": 0, "_instructionOccurrences": []}
     names = sorted(
         p.name for p in ocenki_dir.iterdir()
         if p.is_file() and (since is None or p.stem.removeprefix("razbor-") >= since)
@@ -100,9 +207,21 @@ def scan_ocenki(ocenki_dir: Path = OCENKI_DIR, today_str: str | None = None,
     latest_day = razbors[-1] if razbors else None
     actionable = {}
     seen_occurrences = set()
+    instruction_occurrences = set()
     for report_day in razbors:
         text = (ocenki_dir / f"razbor-{report_day}.md").read_text(encoding="utf-8", errors="replace")
+        section = None
         for line in text.splitlines():
+            if line.startswith("## "):
+                section = line
+                continue
+            if section == "## Указания пользователя для сверки":
+                match = re.fullmatch(r"- (.+) · `(msg_[a-f0-9]{32})` · запись `([a-f0-9]{64})` · «(.+)»", line)
+                if match and valid_instruction_at(match[1]):
+                    add_instruction(actionable, instruction_occurrences, unescape_razbor_text(match[4]), match[2], match[3], match[1], report_day)
+                continue
+            if section not in (None, "## Наблюдения для сверки ведущей"):
+                continue
             if not line.startswith("- ") or " · " not in line or "→" not in line:
                 continue
             parts = line[2:].split(" · ", 3)
@@ -128,6 +247,8 @@ def scan_ocenki(ocenki_dir: Path = OCENKI_DIR, today_str: str | None = None,
         "razborCount": len(razbors),
         "missingRazborDays": missing,
         "actionableCount": len(actionable),
+        "instructionCount": sum(item.get("kind") == "instruction" for item in actionable.values()),
+        "_instructionOccurrences": sorted(instruction_occurrences),
         "actionableItems": sorted(actionable.values(), key=lambda x: (x["day"], x["at"]), reverse=True),
     }
 
@@ -314,6 +435,8 @@ def audit_hooks() -> dict:
 def attach_chronicle_sources(items, events_dir):
     by_day = {}
     for item in items:
+        if item.get("kind") == "instruction":
+            continue
         by_day.setdefault(item["day"], {}).setdefault(item["taskId"], []).append(item)
     for day, tasks in by_day.items():
         path = events_dir / (day + ".jsonl")
@@ -341,7 +464,23 @@ def attach_chronicle_sources(items, events_dir):
 def build_snapshot(ocenki_dir: Path = OCENKI_DIR, lessons: Path = UROKI_FILE,
                    events: Path = ROOT / "pamyat/letopis/_events") -> dict:
     reviews = scan_ocenki(ocenki_dir)
-    attach_chronicle_sources(reviews["actionableItems"], events)
+    seen = set(map(tuple, reviews.pop("_instructionOccurrences", [])))
+    if events is not None and events.is_dir():
+        chronicle = scan_chronicle_instructions(events, today_str=date.today().isoformat())
+        by_id = {item["id"]: item for item in reviews["actionableItems"]}
+        overlaps = Counter(iid for iid, msg in set(map(tuple, chronicle["_instructionOccurrences"])) & seen)
+        for item in chronicle["actionableItems"]:
+            previous = by_id.get(item["id"])
+            if previous:
+                count = previous["count"] + item["count"] - overlaps[item["id"]]
+                if datetime.fromisoformat(previous["at"].replace("Z", "+00:00")) > datetime.fromisoformat(item["at"].replace("Z", "+00:00")):
+                    item = dict(previous)
+                item["count"] = count
+            by_id[item["id"]] = item
+        reviews["actionableItems"] = sorted(by_id.values(), key=lambda x: (x["day"], x["at"]), reverse=True)
+        reviews["actionableCount"] = len(by_id)
+        reviews["instructionCount"] = sum(item.get("kind") == "instruction" for item in by_id.values())
+        attach_chronicle_sources(reviews["actionableItems"], events)
     return {
         "generatedAt": datetime.now().astimezone().isoformat(timespec="seconds"),
         "uroki": parse_uroki(lessons),
@@ -359,7 +498,7 @@ def print_report(snapshot: dict, audit: dict | None = None) -> None:
     if u["duplicates"]:
         print(f"Потенциальные дубли уроков: {len(u['duplicates'])}")
     print(f"Разборы ocenki: всего {o['razborCount']}, последний={o['latestRazborDay'] or '—'}, "
-          f"незакрытых дней={len(o['missingRazborDays'])}, новых предложений={o['actionableCount']}")
+          f"незакрытых дней={len(o['missingRazborDays'])}, новых предложений={o['actionableCount']}, указаний пользователя={o.get('instructionCount', 0)}")
     daily = snapshot["dailyReview"]
     statuses = {"reviewed": "разобран", "pending": "ждёт разбора", "no-log": "нет журнала"}
     print(f"Самоулучшение за {daily['since']}: {statuses[daily['status']]}, "

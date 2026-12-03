@@ -1,7 +1,7 @@
 {
   "name": "dzhinni-most",
   "private": true,
-  "version": "0.1.3",
+  "version": "0.1.4",
   "license": "MIT",
   "description": "Мост Джинни: окно на ноутбуке <-> сессия локального ИИ-ассистента",
   "type": "module",

@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { claudeCommand, subscriptionEnv } from './local-executor-probes.mjs'
-import { isTokenator, tokenatorModel, tokenatorKey, tokenatorEnv, logTokenatorTurn, readAggregatorConfig } from './tokenator.mjs'
+import { isTokenator, tokenatorModel, tokenatorKey, tokenatorEnv, logTokenatorTurn, logTokenatorBudget, readAggregatorConfig } from './tokenator.mjs'
+import { startAggregatorBudget } from './tokenator-budget.mjs'
 import { claudeLive } from './claude-live.mjs'
 import { turnLatency } from './turn-latency.mjs'
 import { commandAnswer } from './komandy-claude.mjs'
@@ -62,6 +63,12 @@ function withAttachments(prompt, images) {
 // so starting a fresh session repeats no action. Idea from the DeepSeek Harness plugin:
 // a lost session must not block every continuation of the task.
 const MISSING_SESSION = /No conversation found/i
+// Текст авто-сжатия Claude Code: приходит вместо ответа, когда сессия переполнилась.
+const COMPACT_SUMMARY = /This session is being continued from a previous conversation|Primary Request and Intent|Key Technical Concepts|All user messages|Summary сессии \d{2}\.\d{2}\.\d{4}/
+// Бюджет помощницы: чтение — главный источник контекста. 30.11.2026 один вызов съел до 1,6 млн входных
+// токенов, потому что помощница читала файлы целиком. Считаем объём её tool-результатов и шаги.
+export const HELPER_TOOL_CHARS_MAX = Number(process.env.DZHINNI_HELPER_TOOL_CHARS) || 200000
+export const HELPER_STEPS_MAX = Number(process.env.DZHINNI_HELPER_STEPS) || 12
 export function isMissingSession(result, stderr = '') {
   const errors = Array.isArray(result?.errors) ? result.errors.map(String) : []
   return (result?.is_error === true && (result.num_turns ?? 0) === 0 && errors.some(text => MISSING_SESSION.test(text))) ||
@@ -70,10 +77,39 @@ export function isMissingSession(result, stderr = '') {
 
 // resumeFallback() returns the tail of the previous conversation (text) for the fresh session; may be absent.
 export async function claudeTurn(args) {
+  if (!isTokenator(args.model)) return runClaudeTurn(args)
+  const invalid = checkInput(args.prompt, args.images ?? [])
+  if (invalid) throw invalid
+  const env = args.env || process.env
+  const repo = args.homeRepo || args.cwd
+  const cfg = readAggregatorConfig({ repo, env })
+  const key = tokenatorKey({ repo, env })
+  const upstream = tokenatorEnv(claudeEnv(env), args.model, key, cfg.baseUrl)
+  const shapes = []
+  const budget = await startAggregatorBudget({ baseUrl: upstream.ANTHROPIC_BASE_URL, key, onRequest: event => {
+    if (shapes.length < 16) shapes.push(event)
+  } })
+  try {
+    const result = await runClaudeTurn({ ...args, live: false, aggregatorBudget: budget })
+    if (budget.snapshot().stopReason) throw new Error(budget.snapshot().stopReason)
+    return result
+  } catch (error) {
+    const { stopReason } = budget.snapshot()
+    if (stopReason) throw new Error(stopReason, { cause: error })
+    throw error
+  } finally {
+    budget.close()
+    if (shapes.length) await logTokenatorBudget(repo, { model: tokenatorModel(args.model),
+      ...budget.snapshot(), requests: shapes }).catch(() => {})
+  }
+}
+
+async function runClaudeTurn(args) {
   try {
     return await claudeTurnOnce(args)
   } catch (error) {
-    if (!args.thread || error?.claude?.missingSession !== true) throw error
+    if (!args.thread || args.aggregatorBudget?.snapshot().forwarded || args.aggregatorBudget?.snapshot().stopReason ||
+        error?.claude?.missingSession !== true) throw error
     let tail = ''
     try { tail = String(await args.resumeFallback?.() || '').slice(-4000) } catch {}
     try { args.onEvent?.({ type: 'claude.resume_missing', thread_id: args.thread }) } catch {}
@@ -88,7 +124,7 @@ export async function claudeTurn(args) {
 function turnReader({ prompt, thread, model, foreign, startedAt, cwd, homeRepo = null, readOnly, onEvent, stop, command = null }) {
   // sent/echoed: user messages written into a living process during this turn and the ones it has taken.
   const state = { session: '', messages: [], lastResult: null, rateLimit: null, completed: false, finalText: '', sent: 1, echoed: 0,
-    compacted: null, compactError: null, commandOutput: '' }
+    compacted: null, compactError: null, commandOutput: '', toolChars: 0, steps: 0, budgetStop: '' }
   const emit = event => { try { onEvent(event) } catch (error) { stop(error.message) } }
   // Speed/quality evidence for пользователь's Tokenator report: one journal row per finished turn.
   const journal = (ok, extra) => {
@@ -97,6 +133,7 @@ function turnReader({ prompt, thread, model, foreign, startedAt, cwd, homeRepo =
     void logTokenatorTurn(homeRepo || cwd, { model: tokenatorModel(model), ok, readOnly,
       seconds: Math.round((Date.now() - startedAt) / 100) / 10, apiSeconds: state.lastResult?.duration_api_ms ? state.lastResult.duration_api_ms / 1000 : null,
       turns: state.lastResult?.num_turns ?? null, input: usage.input_tokens ?? null, output: usage.output_tokens ?? null,
+      cacheRead: usage.cache_read_input_tokens ?? null, cacheWrite: usage.cache_creation_input_tokens ?? null,
       prompt: prompt.slice(0, 160), ...extra }).catch(() => {})
   }
   // Returns 'done' when a successful result closed the turn.
@@ -130,6 +167,22 @@ function turnReader({ prompt, thread, model, foreign, startedAt, cwd, homeRepo =
       const content = event.message?.content
       const text = Array.isArray(content) ? content.filter(block => block.type === 'text').map(block => block.text || '').join('\n') : ''
       if (text) state.messages.push(text)
+      const tools = Array.isArray(content) ? content.filter(block => block.type === 'tool_use').length : 0
+      if (tools) {
+        state.steps += tools
+        if (readOnly && state.steps > HELPER_STEPS_MAX && !state.budgetStop) {
+          state.budgetStop = `Claude: помощница сделала больше ${HELPER_STEPS_MAX} шагов — остановлена по бюджету контекста`
+          stop(state.budgetStop)
+        }
+      }
+    }
+    // Tool-результаты раздувают следующий шаг: это и есть главный расход помощницы.
+    if (event.type === 'user' && Array.isArray(event.message?.content)) {
+      state.toolChars += JSON.stringify(event.message.content).length
+      if (readOnly && state.toolChars > HELPER_TOOL_CHARS_MAX && !state.budgetStop) {
+        state.budgetStop = `Claude: помощница прочитала слишком много (${state.toolChars} знаков) — остановлена по бюджету контекста`
+        stop(state.budgetStop)
+      }
     }
     let done = null
     if (event.type === 'result') {
@@ -156,6 +209,9 @@ function turnReader({ prompt, thread, model, foreign, startedAt, cwd, homeRepo =
     return error
   }
   // The visible answer; null when the turn ended without text.
+  // Авто-сжатие контекста вместо ответа не принимается.
+  // («This session is being continued… Summary…») уходила как ответ — владелец видел чужие предисловия.
+  // Такая сводка — не ответ: честно проваливаем ход, чтобы ведущая сузила бриф и повторила.
   const answer = () => {
     let text = state.finalText.trim()
     if (command && (command === 'compact' || !text)) {
@@ -163,6 +219,12 @@ function turnReader({ prompt, thread, model, foreign, startedAt, cwd, homeRepo =
         output: state.commandOutput, text: command === 'compact' && (state.compacted || state.compactError) ? '' : text })
     }
     if (!text) return null
+    if (state.compacted && COMPACT_SUMMARY.test(text)) {
+      const error = new Error('Claude: вместо ответа пришло авто-сжатие контекста — задача не выполнена, нужен более узкий бриф')
+      error.claude = { compacted: true, summary: true }
+      journal(false, { error: 'auto_compact_summary' })
+      return error
+    }
     try { onEvent({ type: 'item.completed', item: { type: 'agent_message', text } }) } catch (error) { return error }
     journal(true, { answer: text.slice(0, 300) })
     return text
@@ -173,12 +235,14 @@ function turnReader({ prompt, thread, model, foreign, startedAt, cwd, homeRepo =
   return { state, line, fail, answer, proceed }
 }
 
-function launchSettings({ model, env, cwd, homeRepo = null }) {
+function launchSettings({ model, env, aggregatorBudget = null }) {
   const foreign = isTokenator(model)
   const [command, prefix] = claudeCommand(env)
-  const configRepo = homeRepo || cwd
-  const cfg = foreign ? readAggregatorConfig({ repo: configRepo, env }) : {}
-  const childEnv = foreign ? tokenatorEnv(claudeEnv(env), model, tokenatorKey({ env, repo: configRepo }), cfg.baseUrl) : claudeEnv(env)
+  if (foreign && !aggregatorBudget) throw new Error('Агрегатор: нет локального контроля запросов')
+  const childEnv = foreign ? tokenatorEnv(claudeEnv(env), model, aggregatorBudget.auth, aggregatorBudget.url) : claudeEnv(env)
+  if (foreign) {
+    for (const key of ['TOKENATOR_API_KEY', 'AGGREGATOR_API_KEY', 'OPENROUTER_API_KEY']) delete childEnv[key]
+  }
   return { foreign, command, prefix, childEnv }
 }
 
@@ -215,13 +279,13 @@ export function turnClock(stop, { timeout = null, maxMs = null, env = process.en
   return { kick, clear() { clearTimeout(quiet); clearTimeout(far) } }
 }
 
-function oneShotTurn({ prompt, cwd, homeRepo = null, thread, images = [], readOnly = false, model = null, reasoning = null,
+function oneShotTurn({ prompt, cwd, homeRepo = null, thread, images = [], readOnly = false, model = null, reasoning = null, aggregatorBudget = null,
   onEvent = () => {}, onChild = () => {}, timeout = null, maxMs, env = process.env, command = null }) {
   const invalid = checkInput(prompt, images)
   if (invalid) return Promise.reject(invalid)
   return new Promise((resolve, reject) => {
     let launch, child
-    try { launch = launchSettings({ model, env, cwd, homeRepo }) } catch (error) { reject(error); return }
+    try { launch = launchSettings({ model, env, aggregatorBudget }) } catch (error) { reject(error); return }
     try {
       child = spawn(launch.command, [...launch.prefix, ...claudeArgs({ thread, readOnly, model, reasoning, live: !!command })],
         { cwd, env: launch.childEnv, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'] })

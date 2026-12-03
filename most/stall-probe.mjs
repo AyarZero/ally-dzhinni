@@ -89,6 +89,8 @@ export function createStallMonitor(options = {}) {
   const flatKillMs = options.flatKillMs ?? envNumber('DZHINNI_STALL_KILL_MS', 10 * MINUTES)
   const networkWarnMs = options.networkWarnMs ?? envNumber('DZHINNI_STALL_NET_WARN_MS', 8 * MINUTES)
   const networkKillMs = options.networkKillMs ?? envNumber('DZHINNI_STALL_NET_KILL_MS', 20 * MINUTES)
+  const quotaWarnMs = options.quotaWarnMs ?? envNumber('DZHINNI_QUOTA_STALL_WARN_MS', 90 * 1000)
+  const quotaKillMs = options.quotaKillMs ?? envNumber('DZHINNI_QUOTA_STALL_KILL_MS', 3 * MINUTES)
   const minCpuDeltaTicks = options.minCpuDeltaTicks ?? 500000
   const minIoDeltaBytes = options.minIoDeltaBytes ?? 1024
   const probeFn = options.probeFn || probeProcessTree
@@ -99,9 +101,11 @@ export function createStallMonitor(options = {}) {
   let flatProbes = 0
   let netFlatSince = null
   let warned = false
+  let quotaExhaustedSince = null, quotaExhaustedProbes = 0, quotaWarned = false
 
   const minsOf = ms => Math.max(1, Math.round(ms / MINUTES))
-  const resetSamples = () => { prevSnapshot = null; flatSince = null; flatProbes = 0; netFlatSince = null; warned = false }
+  const resetQuota = () => { quotaExhaustedSince = null; quotaExhaustedProbes = 0; quotaWarned = false }
+  const resetSamples = () => { prevSnapshot = null; flatSince = null; flatProbes = 0; netFlatSince = null; warned = false; resetQuota() }
 
   function touch(now = Date.now()) {
     lastEventAt = now
@@ -122,11 +126,46 @@ export function createStallMonitor(options = {}) {
     return { state: 'ok' }
   }
 
-  async function evaluate({ now = Date.now(), rootPid = null, storage = null, stepText = 'выполнение шага' } = {}) {
+  async function evaluate({ now = Date.now(), rootPid = null, storage = null, stepText = 'выполнение шага', quotaExhausted = false, quotaResetAt = null } = {}) {
+    let probe
+    if (!quotaExhausted) resetQuota()
+    else {
+      const effectiveProbeStartMs = quotaWarnMs > 0 ? Math.min(probeStartMs, Math.floor(quotaWarnMs / 2)) : probeStartMs
+      if (now - lastEventAt < effectiveProbeStartMs) return { state: 'ok' }
+      if (positiveInt(rootPid)) probe = await probeFn({ rootPid, storage })
+      if (probe?.available === true && !probe.rootAlive) {
+        return { state: 'kill', reason: 'process_missing', seconds: Math.max(1, Math.round((now - lastEventAt) / 1000)),
+          summary: `Исполнитель завис: процесс завершился или исчез без ответа (${stepText}); исход требует сверки` }
+      }
+      if (probe?.available === true && (probe.activeWorktrees || 0) > 0) {
+        resetQuota()
+        // A helper owns real work even if the executor's counters are flat.
+        prevSnapshot = { pidsSig: (probe.pids || []).slice().sort((a, b) => a - b).join(','), cpuTicks: probe.cpuTicks || 0, ioBytes: probe.ioBytes || 0, at: now }
+        return { state: 'background', activity: { kind: 'background', descendants: probe.descendantCount || 0,
+          names: (probe.descendantNames || []).slice(0, 4), activeWorktrees: probe.activeWorktrees, at: now } }
+      }
+      if (probe?.available === true) prevSnapshot = { pidsSig: (probe.pids || []).slice().sort((a, b) => a - b).join(','), cpuTicks: probe.cpuTicks || 0, ioBytes: probe.ioBytes || 0, at: now }
+      if (quotaExhaustedSince === null) quotaExhaustedSince = now
+      quotaExhaustedProbes++
+      const quotaMs = Math.max(0, now - quotaExhaustedSince)
+      const detail = { reason: 'quota_exhausted', since: quotaExhaustedSince, seconds: Math.round(quotaMs / 1000),
+        resetAt: Number.isFinite(quotaResetAt) ? quotaResetAt : null }
+      if (quotaKillMs > 0 && quotaExhaustedProbes >= 2 && quotaMs >= quotaKillMs) {
+        return { state: 'kill', ...detail,
+          summary: `Лимит исполнителя исчерпан во время хода: нет новых событий ${minsOf(quotaMs)} мин (${stepText}); зависший процесс остановлен, сессия сохранена` }
+      }
+      if (quotaWarnMs > 0 && quotaExhaustedProbes >= 2 && !quotaWarned && quotaMs >= quotaWarnMs) {
+        quotaWarned = true
+        return { state: 'warn', ...detail,
+          summary: `Лимит исполнителя исчерпан во время хода (${stepText}): если ответ не пойдёт, ход остановится автоматически` }
+      }
+      // Keep the warning banner until an actual CLI event or recovery.
+      return { state: 'ok' }
+    }
     if (!positiveInt(rootPid)) return timerFallback(now, stepText)
     if (now - lastEventAt < probeStartMs) return { state: 'ok' }
 
-    const probe = await probeFn({ rootPid, storage })
+    probe = await probeFn({ rootPid, storage })
     if (!probe || probe.available !== true) return timerFallback(now, stepText)
     if (!probe.rootAlive) {
       return { state: 'kill', reason: 'process_missing', seconds: Math.max(1, Math.round((now - lastEventAt) / 1000)),

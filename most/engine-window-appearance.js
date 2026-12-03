@@ -25,6 +25,7 @@
  function paint(){
   if(typeof providerState==='undefined'||typeof hodL==='undefined')return
   const p=providerState,now=Date.now(),task=p.task||{},connected=document.getElementById('dLink')?.classList.contains('on')
+  const plan=connected?p.workMap:null
   if(p.busy){const key=task.attempt_id||task.task_id;if(taskId!==key||!firstBusyAt){taskId=key;firstBusyAt=Date.parse(task.started_at)||now}pendingAt=0}
   if(pendingAt&&typeof chat!=='undefined'&&chat.some(m=>m.who==='ya'&&m.at>=pendingAt))pendingAt=0
   const active=p.busy||p.queued>0||pendingAt>0
@@ -94,6 +95,25 @@
    stop.hidden=!p.busy
    if(!p.busy){stop.disabled=false;stop.setAttribute('aria-label','Остановить текущий ход')}
    if(inRail){
+    let map=node.querySelector('.activity-map')
+    if(!map){
+     map=document.createElement('details');map.className='activity-map'
+     const summary=document.createElement('summary'), rows=document.createElement('div')
+     map.append(summary,rows);node.insertBefore(map,node.querySelector('.activity-feed'))
+    }
+    map.hidden=!plan
+    if(plan){
+     const signature=JSON.stringify(plan)
+     if(map.dataset.sig!==signature){
+      map.dataset.sig=signature
+      map.firstElementChild.textContent=plan.next
+      map.lastElementChild.replaceChildren(...plan.items.map(item=>{
+       const row=document.createElement('p')
+       row.textContent=item.goal+' · '+item.execution+' · Проверка '+item.verification
+       return row
+      }))
+     }
+    }
     let feed=node.querySelector('.activity-feed')
     if(!feed){feed=document.createElement('div');feed.className='activity-feed';node.append(feed)}
     const sig=showIdleHint?'__idle_hint__':turnStart+'|'+feedItems.map(h=>h.at+':'+h.text).join('|')

@@ -13,7 +13,86 @@ const execute = promisify(execFile)
 const log = text => appendFile(join(ocenkiDir(REPO), '.razbor.log'), new Date().toISOString() + ' ' + text + '\n', 'utf8')
 const clean = value => String(value ?? '').replace(/[\r\n|]+/g, ' ').trim().slice(0, 500)
 
-export function renderReview(day, jsonl) {
+const durationCue = /(?:^|[.!?]\s+)((?:(?:и|но)\s+)?(?:(?:запомни|правило)\s*[:,]\s*)?(?:всегда|никогда|впредь|отныне|в дальнейшем|с этого момента|на будущее|по умолчанию|(?:в конце |в )каждого ответа|каждый раз))(?=$|[\s,!.:])/giu
+const verbs = '(?:пиши|добавляй|заканчивай|завершай|говори|показывай|предлагай|сверяй|проверяй|используй|сохраняй|спрашивай|уточняй|отвечай|сообщай|указывай|начинай|делай|называй|убирай|убери|исключай|исключи|выводи|прикладывай|фиксируй|держи|выкладывай)'
+const boundary = '(?=$|[\\s,!.:])'
+const directiveVerb = new RegExp('^[\\s,!:]*(?:(?:слышишь[,\\s]+)?никогда[!,:]?\\s+)?(?:не\\s+)?' + verbs + boundary, 'iu')
+const verbStart = new RegExp('(?:^|[.!?]\\s+)((?:не\\s+)?' + verbs + boundary + ')', 'giu')
+const sentenceBody = '(?:(?![.!?](?:\\s|$))[^\\n])'
+const reverseCue = new RegExp('^' + sentenceBody + '{0,80}?(?:^|[\\s,!:«"\'(])(?:в следующий раз|всегда|никогда|впредь|на будущее|по умолчанию|каждый раз|отныне|в дальнейшем|больше не)' + boundary, 'iu')
+const ruleCommand = new RegExp('(?:^|[.!?]\\s+)((?:хватит|перестань)\\s+(?:каждое\\s+(?:своё\\s+)?)?(?:сообщение|ответ|раз)\\s+' + sentenceBody + '+|(?:убери|добавь|запиши|запомни|закрепи)\\s+(?:это\\s+)?правило(?=$|[^а-яё\\w])' + sentenceBody + '*)', 'giu')
+const normalizeInstruction = text => text.replace(/\s+/gu, ' ').trim().toLowerCase()
+
+export function extractInstructions(text) {
+  let fence = null
+  const lines = []
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = raw.trim()
+    const delimiter = /^(`{3,}|~{3,})/.exec(line)?.[0]
+    if (delimiter) {
+      if (!fence) fence = delimiter
+      else if (line === delimiter && delimiter[0] === fence[0] && delimiter.length >= fence.length) fence = null
+      continue
+    }
+    lines.push(fence || line.startsWith('>') || line.startsWith('Ответ на твой вопрос «') ? '' : line)
+  }
+  const source = lines.join('\n')
+  const originals = source.split('\n')
+  const masked = source.replace(/«[^»]*»|“[^”]*”|"[^"]*"|```[\s\S]*?```|``[\s\S]*?``|`[^`]*`/gu, quote => quote.replace(/[^\n]/g, ' '))
+  const candidates = []
+  for (const [i, unquoted] of masked.split('\n').entries()) {
+    const add = (start, actionEnd) => {
+      const end = /[.!?](?=\s|$)/u.exec(unquoted.slice(actionEnd))
+      const candidate = originals[i].slice(start, end ? actionEnd + end.index + 1 : undefined).replace(/\s+/gu, ' ').trim()
+      if (!candidate || candidate.endsWith('?')) return
+      candidates.push({ position: i * (source.length + 1) + start, text: candidate })
+    }
+    for (const match of unquoted.matchAll(durationCue)) {
+      const cueEnd = match.index + match[0].length
+      const action = directiveVerb.exec(unquoted.slice(cueEnd))
+      if (!action) continue
+      const actionEnd = cueEnd + action[0].length
+      add(cueEnd - match[1].length, actionEnd)
+    }
+    for (const match of unquoted.matchAll(verbStart)) {
+      const end = match.index + match[0].length
+      if (reverseCue.test(unquoted.slice(end))) add(end - match[1].length, end)
+    }
+    for (const match of unquoted.matchAll(ruleCommand)) {
+      const start = match.index + match[0].length - match[1].length
+      add(start, start)
+    }
+  }
+  const found = new Map()
+  for (const { text } of candidates.sort((a, b) => a.position - b.position)) {
+    const key = normalizeInstruction(text)
+    if (!found.has(key)) found.set(key, text)
+  }
+  return [...found.values()].slice(0, 3)
+}
+
+export const directInstruction = text => extractInstructions(text)[0] || null
+
+function recordedInstructions(day, jsonl) {
+  const found = new Map()
+  for (const line of jsonl.split('\n')) {
+    if (!line.trim()) continue
+    let row
+    try { row = JSON.parse(line) } catch { continue }
+    if (row?.role !== 'user' || row.source !== 'dzhinni-chat' || row.event_type !== 'message.stored' ||
+        typeof row.text !== 'string' || !/^msg_[a-f0-9]{32}$/.test(row.message_id) ||
+        !/^[a-f0-9]{64}$/.test(row.event_id)) continue
+    const at = Date.parse(row.occurred_at)
+    if (!Number.isFinite(at) || localDay(new Date(at)) !== day) continue
+    for (const text of extractInstructions(row.text)) found.set(row.message_id + ':' + normalizeInstruction(text), {
+      at: new Date(at).toISOString(), id: row.message_id, source: row.event_id,
+      text: text.replace(/[\\`*[\]_<>&]/g, '\\$&'),
+    })
+  }
+  return [...found.values()].sort((a, b) => a.at.localeCompare(b.at))
+}
+
+export function renderReview(day, jsonl, chronicle = '') {
   const rows = []
   let invalid = 0
   for (const line of jsonl.split('\n').filter(line => line.trim())) {
@@ -37,6 +116,7 @@ export function renderReview(day, jsonl) {
   const failedHooks = rows.flatMap(row => Array.isArray(row.hooks) ? row.hooks
     .filter(hook => hook && ['timeout', 'error', 'missing'].includes(hook.status))
     .map(hook => `${clean(row.executor)} · ${clean(row.attemptId)} · ${clean(hook.phase)}/${clean(hook.hook)} · ${hook.status}`) : [])
+  const instructions = recordedInstructions(day, chronicle)
   return [
     '# Разбор взаимодействия за ' + day,
     '',
@@ -57,6 +137,10 @@ export function renderReview(day, jsonl) {
     ] : []),
     ...(failedHooks.length ? ['', '## Сбои хуков', '', ...failedHooks.map(line => '- ' + line)] : []),
     ...(delegation.length ? ['', '## Поручения и ответы помощников', '', ...delegation.map(line => '- ' + line)] : []),
+    ...(instructions.length ? [
+      '', '## Указания пользователя для сверки', '',
+      ...instructions.map(({ at, id, source, text }) => `- ${at} · \`${id}\` · запись \`${source}\` · «${text}»`),
+    ] : []),
     '',
     '## Наблюдения для сверки ведущей',
     '',
@@ -78,12 +162,16 @@ export async function pendingReviews(repo, until = localDay()) {
     .filter(day => day < until && !seen.has('razbor-' + day + '.md')).sort()
 }
 
-export async function writeReviews(repo, days) {
+export async function writeReviews(repo, days, { events = join(repo, 'pamyat', 'letopis', '_events') } = {}) {
   const dir = ocenkiDir(repo)
   const completed = []
   for (const day of days) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw Error('Неверная дата разбора: ' + day)
-    const report = renderReview(day, await readFile(join(dir, day + '.jsonl'), 'utf8'))
+    const [journal, chronicle] = await Promise.all([
+      readFile(join(dir, day + '.jsonl'), 'utf8'),
+      readFile(join(events, day + '.jsonl'), 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error }),
+    ])
+    const report = renderReview(day, journal, chronicle)
     try {
       await writeFile(join(dir, 'razbor-' + day + '.md'), report, { encoding: 'utf8', flag: 'wx' })
       completed.push(day)
@@ -93,7 +181,7 @@ export async function writeReviews(repo, days) {
 }
 
 export async function reviewClientJournal(repo) {
-  const completed = await writeReviews(repo, await pendingReviews(repo))
+  const completed = await writeReviews(repo, await pendingReviews(repo), { events: join(repo, '.ally-data', 'chronicle', '_events') })
   await execute('python', [join(import.meta.dirname, 'gigiena_samouluchsheniya.py'), '--client-root', repo, '--write-json'],
     { cwd: repo, windowsHide: true, timeout: 30000, env: { ...process.env, PYTHONUTF8: '1' } })
   return completed

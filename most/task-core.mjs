@@ -65,13 +65,29 @@ export class TaskCore {
   close() { try { this.store.close() } catch {} }
 
   async refresh(background = false) {
-    if (!this.refreshing) this.refreshing = (async () => {
-      const rows = await refreshExecutors({ registry: this.registry, repo: this.repo, clock: this.clock, ...this.probes,
-        enabledExecutors: this.enabledExecutors, background })
-      this.lastRefresh = this.clock()
-      return rows
-    })().finally(() => { this.refreshing = null })
+    if (!this.refreshing) {
+      const pendingByExec = this.refreshingByExecutor ? Promise.allSettled([...this.refreshingByExecutor.values()]) : Promise.resolve()
+      this.refreshing = pendingByExec.then(async () => {
+        const rows = await refreshExecutors({ registry: this.registry, repo: this.repo, clock: this.clock, ...this.probes,
+          enabledExecutors: this.enabledExecutors, background })
+        this.lastRefresh = this.clock()
+        return rows
+      }).finally(() => { this.refreshing = null })
+    }
     return this.refreshing
+  }
+
+  async refreshExecutor(id, { fresh = false, background = true } = {}) {
+    if (!this.enabledExecutors.includes(id)) return []
+    if (this.refreshing) return this.refreshing
+    this.refreshingByExecutor ||= new Map()
+    if (!this.refreshingByExecutor.has(id)) {
+      const pending = refreshExecutors({ registry: this.registry, repo: this.repo, clock: this.clock, ...this.probes,
+        enabledExecutors: [id], fresh, background })
+        .finally(() => { this.refreshingByExecutor.delete(id) })
+      this.refreshingByExecutor.set(id, pending)
+    }
+    return this.refreshingByExecutor.get(id)
   }
 
   async ensureFresh() {

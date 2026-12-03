@@ -22,7 +22,6 @@ most/.znayu.json
 .agent-writer.json
 .env
 .env.*
-most/.opencode-data/
 projects/
 most/.core-data/
 *.sqlite

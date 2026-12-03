@@ -48,6 +48,7 @@ export function mobileState({ provider, state, getChat, zhizn, context, balance 
   return { most: { zakrytieAt: z?.deadline ?? null, zhdyotHod: !!z?.zhdyotHod }, provider: { provider: p.provider, executor: p.executor, busy: !!p.busy, queued: p.queued || 0,
     queuedItems: Array.isArray(p.queuedItems) ? p.queuedItems : [],
     queueWaitReason: p.queueWaitReason ?? null,
+    workMap: p.workMap ?? null,
     hiddenChatIds: Array.isArray(p.hiddenChatIds) ? p.hiddenChatIds : [],
     ...(p.codexAccounts ? { codexAccounts: mobileCodexAccounts(p.codexAccounts) } : {}),
     ...(p.helperRoster ? { helperRoster: p.helperRoster } : {}),

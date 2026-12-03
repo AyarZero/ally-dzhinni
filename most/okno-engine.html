@@ -535,6 +535,10 @@ html[data-theme] .panel::before{opacity:.2}
 .activity-feed-item::before{content:'';position:absolute;left:-12px;top:5px;width:5px;height:5px;border-radius:50%;background:var(--faint);border:1px solid var(--surface);z-index:1}
 .activity-feed-item:not(:last-child)::after{content:'';position:absolute;left:-10px;top:11px;bottom:-13px;width:1px;background:color-mix(in srgb,var(--line) 70%,transparent)}
 .activity-feed-item.latest{color:var(--ink);opacity:1}
+.activity-map{flex:none;padding:8px 0;border-bottom:1px solid var(--line);color:var(--ink);font-size:13px;overflow-wrap:anywhere}
+.activity-map summary{cursor:pointer}
+.activity-map>div{max-height:12em;overflow:auto;color:var(--dim);line-height:1.45}
+.activity-map p{margin:8px 0}
 .activity-feed-item.latest::before{width:7px;height:7px;left:-13px;top:4px;background:var(--accent);box-shadow:0 0 8px rgba(var(--accent-rgb),.75)}
 .activity-feed-item.latest:not(:last-child)::after{background:linear-gradient(to bottom,color-mix(in srgb,var(--accent) 55%,transparent),color-mix(in srgb,var(--line) 70%,transparent))}
 .chat-presence .chat-activity[data-state=idle] .activity-feed-item.latest::before{background:var(--dim);box-shadow:none}
@@ -571,6 +575,7 @@ html[data-theme=light] .prog i{filter:brightness(.55) saturate(.7)}
 .at button[data-ref]{position:static;padding:6px 8px;border:1px solid var(--line);font:inherit;color:var(--accent);flex:none}
 #refPath{background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:10px;font:inherit}
 .file-tile.local-file{width:164px;min-height:100px;height:auto;cursor:default}.local-file small{display:block;font-size:10px;line-height:1.4;color:var(--dim)}
+.composer-ctx{display:none}
 .obr-wrap{display:grid;grid-template-columns:340px 1fr;gap:14px;height:100%;min-height:0}
 .obr-pane{display:flex;flex-direction:column;min-height:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .obr-top{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
@@ -599,7 +604,7 @@ html[data-theme=light] .prog i{filter:brightness(.55) saturate(.7)}
 <body>
 <header>
   <div class="brand"><b>AllY</b><span id="providerName">подключаю исполнителя</span></div>
-  <nav class="tabs"><button class="tab on" id="tMap">Карта</button><button class="tab" id="tTeam" title="Нейрокоманда: ведущая, доступные помощники и доли работы">Нейрокоманда</button><button class="tab" id="tIst" title="Что было за день: твои сообщения, мои ответы и действия, решения летописца">История работы</button></nav>
+  <nav class="tabs"><button class="tab on" id="tMap">Дом</button><button class="tab" id="tTeam" title="Нейрокоманда: ведущая, доступные помощники и доли работы">Нейрокоманда</button></nav>
   <div class="st"><span><i class="dot" id="dLink"></i><span id="tLink">нет связи</span></span><span class="hide mono" id="tRepo"></span><span class="mono" id="clock"></span>
     <button class="hb" id="bPhone" type="button" title="Подключить телефон по QR-коду" aria-haspopup="dialog">Телефон</button>
     <label class="theme-control"><span>Тема</span><select id="desktopTheme" aria-label="Цветовая тема интерфейса"><option value="teal">Бирюзовая</option><option value="graphite" selected>Графит</option><option value="midnight">Полночь</option><option value="noir">Тёмная</option><option value="light">Светлая</option><option value="lis">ЛиС</option></select></label>
@@ -690,6 +695,7 @@ html[data-theme=light] .prog i{filter:brightness(.55) saturate(.7)}
   <section class="w" data-w="sys" data-t="Система"><div class="panel"><div class="ph">Система<small>из файлов репо</small></div><div class="kv" id="kv"></div></div></section>
 </div>
 <footer>
+  <div class="composer-ctx" id="composerCtx" aria-live="polite"></div>
   <div id="att"></div>
   <form id="f" autocomplete="off"><textarea id="q" rows="1" placeholder="Напиши Джинни…"></textarea><input type="file" id="fileIn" multiple hidden><button type="button" class="fb engine" id="bEngine" aria-haspopup="dialog" title="Нейросеть и модель — выбор в поле ввода">Авто ▾</button><button type="button" class="fb hb" id="bHist" title="Вся переписка: что ты написал и что я ответила">История</button><button type="button" class="fb" id="bFile" title="Приложить файлы, картинки, документы">📎</button><button type="button" class="fb" id="bReference" title="Прикрепить файл по пути без загрузки" aria-label="Прикрепить файл по пути без загрузки">По пути</button><button type="button" class="fb" id="bBig" title="Большое поле">⤢</button><button class="fb send">Отправить</button></form>
   <div class="hint" id="hint"></div>

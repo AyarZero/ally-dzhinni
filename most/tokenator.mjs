@@ -97,11 +97,14 @@ export function tokenatorEnv(base, model, key, customBaseUrl) {
 
 export const tokenatorJournal = repo => join(repo, 'act', 'analytics', 'tokenator_zhurnal.jsonl')
 
-export async function logTokenatorTurn(repo, row) {
-  const file = tokenatorJournal(repo)
+async function appendTokenatorLog(file, row) {
   await mkdir(dirname(file), { recursive: true })
   await appendFile(file, JSON.stringify({ at: new Date().toISOString(), source: 'dzhinni', ...row }) + '\n', 'utf8')
 }
+
+export const logTokenatorTurn = (repo, row) => appendTokenatorLog(tokenatorJournal(repo), row)
+export const logTokenatorBudget = (repo, row) =>
+  appendTokenatorLog(join(repo, 'act', 'analytics', 'tokenator_requests.jsonl'), row)
 
 export async function testAggregatorConnection({ baseUrl, kluch, repo = process.cwd(), env = process.env } = {}) {
   const cfg = readAggregatorConfig({ repo, env })

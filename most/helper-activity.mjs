@@ -9,6 +9,39 @@ const names = new Map([
 ])
 const statuses = new Set(['started', 'returned', 'contract_failed', 'failed'])
 
+export function workMap(plan) {
+  if (!plan) return null
+  const stage = (step, verify = false) => {
+    if (!step) return 'Ждёт запуска'
+    if (step.verdict === 'accepted') return verify && !step.passed ? 'Проверка не пройдена' : 'Принято'
+    if (step.verdict === 'needs_changes') return 'На доработку'
+    if (step.verdict === 'rejected') return 'Отклонено'
+    if (step.state === 'dispatched') return 'В работе'
+    if (step.state === 'returned') return step.contract === 'failed' ? 'Проверка не пройдена' : 'Ждёт приёмки'
+    return 'Запуск завершился с ошибкой'
+  }
+  const items = plan.packets.map(({ goal, execute, verify }) => ({
+    goal,
+    execution: [names.get(execute?.executor), stage(execute)].filter(Boolean).join(' · '),
+    verification: [names.get(verify?.executor), stage(verify, true)].filter(Boolean).join(' · '),
+  }))
+  const pending = plan.packets.find(({ execute, verify }) => !(execute?.verdict === 'accepted' && verify?.verdict === 'accepted' && verify.passed))
+  let next = 'Принять общий итог'
+  if (plan.acceptedBy) next = 'Общий итог принят'
+  else if (pending) {
+    const { execute, verify, goal } = pending
+    if (!execute) next = 'Запустить поручение'
+    else if (execute.state === 'dispatched' || verify?.state === 'dispatched') next = 'Дождаться ответа'
+    else if (execute.state !== 'returned' || execute.contract === 'failed' || ['rejected', 'needs_changes'].includes(execute.verdict)) next = 'Разобрать результат поручения'
+    else if (!execute.verdict) next = 'Принять результат поручения'
+    else if (!verify) next = 'Запустить проверку'
+    else if (!verify.passed || ['rejected', 'needs_changes'].includes(verify.verdict)) next = 'Разобрать результат проверки'
+    else next = 'Принять проверку'
+    next += ' · ' + goal
+  }
+  return { items, next }
+}
+
 function activityFile(storage, attempt) {
   if (!storage || typeof attempt !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(attempt)) return null
   return join(storage, 'helper-activity', attempt + '.jsonl')

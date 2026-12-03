@@ -1,5 +1,7 @@
 **Языки / Languages:** **Русский** · [English](docs/readme/README.en.md) · [简体中文](docs/readme/README.zh-CN.md) · [Українська](docs/readme/README.uk.md) · [Tiếng Việt](docs/readme/README.vi.md) · [हिन्दी](docs/readme/README.hi.md) · [日本語](docs/readme/README.ja.md) · [Deutsch](docs/readme/README.de.md) · [Français](docs/readme/README.fr.md) · [עברית](docs/readme/README.he.md) · [العربية](docs/readme/README.ar.md) · [Español](docs/readme/README.es.md) · [Português (BR)](docs/readme/README.pt-BR.md) · [한국어](docs/readme/README.ko.md) · [Türkçe](docs/readme/README.tr.md) · [Bahasa Indonesia](docs/readme/README.id.md)
 
+> 📖 **Интерактивное приложение-гид и свод версий (16 языков, PDF-вёрстка и история релизов):** `AllY-Guide.exe` · [docs/index.html](docs/index.html)
+
 > **Гид и свод версий:** `AllY-Guide.exe` · [Гид в браузере](https://ayarzero.github.io/ally-dzhinni/) · [Обсуждение и отзывы](https://github.com/AyarZero/ally-dzhinni/discussions/1) · [История изменений](CHANGELOG.md)
 
 # AllY · Джинни

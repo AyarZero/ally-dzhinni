@@ -681,9 +681,9 @@ export function parseAntigravityQuota(raw = '', model = AGY_DEFAULT_MODEL) {
 
 let metadata = null
 const statusPending = new Map()
-export function antigravityStatus({ model = AGY_DEFAULT_MODEL, env = process.env, clock = Date.now, run = execFile } = {}) {
+export function antigravityStatus({ model = AGY_DEFAULT_MODEL, env = process.env, clock = Date.now, run = execFile, fresh = false } = {}) {
   const key = createHash('sha256').update(JSON.stringify([model, env])).digest('hex')
-  if (metadata && clock() - metadata.at < 45000 && metadata.key === key) return Promise.resolve(metadata.value)
+  if (!fresh && metadata && clock() - metadata.at < 45000 && metadata.key === key) return Promise.resolve(metadata.value)
   if (statusPending.has(key)) return statusPending.get(key)
   const pending = new Promise(resolve => {
     let exe, childEnv

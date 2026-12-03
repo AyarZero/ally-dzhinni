@@ -165,11 +165,11 @@ function deepseekContextHTML(usage){
   :'Контекст · нет замера · появится после ответа DeepSeek';
  const parts=[];
  if(Number.isFinite(usage?.cache_percent))parts.push('Кэш '+Math.round(usage.cache_percent)+'%');
- const cost=formatCny(usage?.turn_cost_cny);
+ const cost=formatCny(usage?.turn_cost_cny),session=Number.isFinite(usage?.session_total_cny)?formatCny(usage.session_total_cny):'';
  if(usage?.in_progress){
-  parts.push(Number.isSafeInteger(usage?.steps)&&usage.steps>0?'Текущий ход: '+formatSteps(usage.steps)+(cost?' · '+cost:''):'Текущий ход: идёт…');
+  parts.push(Number.isSafeInteger(usage?.steps)&&usage.steps>0?'Текущий ход: '+formatSteps(usage.steps)+(cost?' · '+cost:'')+(session?' ('+session+' за сессию)':''):'Текущий ход: идёт…');
  }else if(Number.isSafeInteger(usage?.steps)&&usage.steps>0){
-  parts.push('Ход: '+formatSteps(usage.steps)+(cost?' · '+cost:''));
+  parts.push('Ход: '+formatSteps(usage.steps)+(cost?' · '+cost:'')+(session?' ('+session+' за сессию)':''));
  }
  if(!usage?.in_progress&&Number.isFinite(usage?.at)&&usage.at>0){
   parts.push(new Date(usage.at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}));
@@ -344,7 +344,7 @@ function renderDirectResource(){
   for(const w of s5h(other.observation?.quota?.windows)){if(!Number.isFinite(w.usedPercent)&&!w.sbroshen)continue;const label=w.id==='primary'?'5 часов':w.id==='secondary'?'Неделя':w.id;rows.push({engine:other.executor,label:`${name} · ${label}`,percent:w.usedPercent,sub:w.sbroshen?SBROSHEN:w.resetAt>Date.now()?`Осталось ${Math.max(0,100-w.usedPercent).toFixed(0)}% · сброс через ${doSbrosa(w.resetAt,Date.now())}`:'Сброс: нет свежих данных'})}
  }
  const at=Math.max(observation.observedAt||0,measured?.limitsAt||0,context?.at||0),stale=at&&Date.now()-at>120000;
- setHTML($('#zamer'),resourceGroups(rows,p)+(stale?'<div class="empty">Замер устарел, обновляю…</div>':''));
+ setHTML($('#zamer'),resourceGroups(rows,p));
  const resetHost=$('#resourceLeadReset');
  if(resetHost)setHTML(resetHost,resourceTab==='main'&&(executor==='codex'||!executor&&p.selection?.mode==='codex')?
   codexResetButton(p.codexAccounts?.accounts.find(account=>account.active)):'');

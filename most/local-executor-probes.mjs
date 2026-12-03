@@ -153,15 +153,16 @@ export async function probeAntigravity({ clock = Date.now, agyStatus = antigravi
       quota:{ state:'unknown', windows:[] }, capabilities:{images:true,tools:true}, reason:gate.reason || 'agy_proxy_unavailable' })
   }
   // An unauthenticated CLI opens its own sign-in window. A background poll must not repeat that every
-  // minute; dispatch and explicit checks still probe immediately.
-  if (background && !fresh && clock() < agyAuthRetryAt) {
+  // minute even when fresh quota polling bypasses the CLI metadata cache; explicit non-background checks run immediately.
+  if (background && clock() < agyAuthRetryAt) {
     return observation({ executor:'antigravity', source:'antigravity-cli-models', observedAt:clock(),
       service:installed ? 'available' : 'unavailable', auth:'unknown', model:modelRow, modelAvailable:false,
       quota:{ state:'unknown', windows:[] }, capabilities:{images:true,tools:true}, reason:'agy_auth_recheck_wait' })
   }
-  const value = await agyStatus(model ? { model } : undefined)
+  const agyArgs = model || fresh ? { ...(model ? { model } : {}), ...(fresh ? { fresh: true } : {}) } : undefined
+  const value = await agyStatus(agyArgs)
   if (value.authenticated) agyAuthRetryAt = 0
-  else if (background && !fresh) agyAuthRetryAt = clock() + AGY_AUTH_RETRY_MS
+  else if (background) agyAuthRetryAt = clock() + AGY_AUTH_RETRY_MS
   const baseQuota = value.quota && ['available','exhausted','unknown'].includes(value.quota.state)
     ? value.quota : { state: 'unknown', windows: [] }
   const quota = Array.isArray(value.quotaGroups) && value.quotaGroups.length

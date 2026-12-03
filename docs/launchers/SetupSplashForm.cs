@@ -532,7 +532,7 @@ namespace AllYLaunchers
 
         private void DrawTitleAndBadge(Graphics g, float cx, float y) {
             const string title = "AllY · Джинни";
-            const string badge = "v0.1.3";
+            const string badge = "v0.1.4";
             using (Font tf = new Font("Segoe UI", 19f, FontStyle.Bold, GraphicsUnit.Pixel))
             using (Font bf = new Font("Consolas", 11.5f, FontStyle.Bold, GraphicsUnit.Pixel)) {
                 SizeF ts = g.MeasureString(title, tf);

@@ -5,6 +5,8 @@ import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { randomUUID, createHash } from 'node:crypto'
 import { requireThat, text, canonical, requestData, checkpointData, emptyCheckpoint } from './task-contract.mjs'
 import { AVAILABILITY_SCHEMA } from './executor-registry.mjs'
+import { DELEGATION_SCHEMA, DELEGATION_REVIEW_SCHEMA, taskDelegations } from './task-delegations.mjs'
+import { PIPELINE_SCHEMA, pipelineSnapshot } from './task-pipeline.mjs'
 
 const digest = value => createHash('sha256').update(canonical(value)).digest('hex')
 const now = () => new Date().toISOString()
@@ -43,6 +45,7 @@ export class TaskStore {
   constructor({ file, workspace, readOnly = false, allowRelocate = false }) {
     text(file, 'file'); this.readOnly = readOnly
     const resolvedFile = resolve(file)
+    this.file = resolvedFile
     if (!readOnly) mkdirSync(dirname(resolvedFile), { recursive: true })
     this.db = new DatabaseSync(resolvedFile, { readOnly })
     try {
@@ -50,7 +53,7 @@ export class TaskStore {
       if (!readOnly) this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;')
       this.transaction(() => {
         const version = this.db.prepare('PRAGMA user_version').get().user_version
-        requireThat([1,2,3].includes(version) || (!readOnly && version === 0), 'SCHEMA_VERSION', 'Неизвестная версия хранилища')
+        requireThat([1,2,3,4,5,6].includes(version) || (!readOnly && version === 0), 'SCHEMA_VERSION', 'Неизвестная версия хранилища')
         if (!version) {
           text(workspace, 'workspace'); this.db.exec(SCHEMA)
           this.db.prepare('INSERT INTO meta VALUES (?,?)').run('workspace', resolve(workspace))
@@ -72,6 +75,12 @@ export class TaskStore {
         }
         if (version < 2 && !readOnly) this.db.exec(AVAILABILITY_SCHEMA)
         if (version < 3 && !readOnly) this.db.exec(MIGRATION_3)
+        if (version < 4 && !readOnly) this.db.exec(DELEGATION_SCHEMA)
+        if (version < 5 && !readOnly) this.db.exec(DELEGATION_REVIEW_SCHEMA)
+        if (version < 6 && !readOnly) this.db.exec(PIPELINE_SCHEMA)
+        this.hasDelegations = version >= 4 || !readOnly
+        this.hasDelegationReviews = version >= 5 || !readOnly
+        this.hasPipelines = version >= 6 || !readOnly
       }, readOnly)
     } catch (error) { this.db.close(); throw error }
   }
@@ -101,7 +110,8 @@ export class TaskStore {
     const row = this.row(taskId)
     return { taskId: row.task_id, requestKey: row.request_key, workspace: this.workspace,
       ...decode(row.payload), state: row.state, checkpoint: decode(row.checkpoint), revision: row.revision,
-      createdAt: row.created_at, updatedAt: row.updated_at,
+      createdAt: row.created_at, updatedAt: row.updated_at, delegations: taskDelegations(this, taskId),
+      pipeline: pipelineSnapshot(this, taskId),
       attempts: this.db.prepare('SELECT * FROM attempts WHERE task_id=? ORDER BY rowid').all(taskId).map(a => ({
         attemptId: a.attempt_id, executor: a.executor, requestedModel: decode(a.requested_model),
         actualModel: decode(a.actual_model), usage: null, cost: null, costCurrency: null,

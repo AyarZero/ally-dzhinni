@@ -13,6 +13,9 @@ import { saveAggregatorConfig, testAggregatorConnection, TOKENATOR_PREFIX } from
 import { enrichNeuroTeamSnapshot, reserveTeamHelper, resolveLeadSlot } from './neuro-team.mjs'
 import { probeQoderInstalled } from './engine-login.mjs'
 
+const loopbackAddresses = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
+const localTeamRoutes = new Set(['dispatch', 'result', 'review', 'pipeline'].map(route => '/api/neuro-team/' + route))
+
 export async function handleActionPost(ctx) {
   const {
     req, res, url, HERE, REPO, CODEX, FILES, OTZ_FILES, MAX_FILE, body, json,
@@ -21,19 +24,74 @@ export async function handleActionPost(ctx) {
     clip, safeName, stamp, saveTo, saveFeedbackTo,
   } = ctx
 
+  if (localTeamRoutes.has(url.pathname) &&
+      !loopbackAddresses.has(req.socket.remoteAddress)) {
+    return json(res, 403, { ok: false, error: 'Нужен локальный исполнитель' }), true
+  }
+
   if (url.pathname === '/api/neuro-team/dispatch') {
     try {
-      const { leadAttempt, digest, taskType, weight } = JSON.parse((await body(req)) || '{}')
+      const { leadAttempt, digest, taskType, weight, goal, step = null } = JSON.parse((await body(req)) || '{}')
       const status = provider?.status?.()
       if (!neuroTeam || !status?.busy || status.readOnly || status.task?.attempt_id !== leadAttempt ||
           typeof leadAttempt !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(leadAttempt) ||
           typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest)) {
         return json(res, 409, { ok: false, error: 'Нет действующего хода ведущей для этого поручения' }), true
       }
+      if (goal !== undefined) {
+        if (typeof goal !== 'string' || !goal.trim() || goal.length > 240) throw new Error('Неверная цель поручения')
+        if (provider.hasDelegation(status.task.task_id, digest)) {
+          throw new Error('Поручение уже сохранено в этой задаче. Сверь его исход перед повтором')
+        }
+      }
+      if (step !== null) {
+        if (goal === undefined) throw new Error('Нужна цель поручения')
+        provider.pipelineDispatch(status.task.task_id, step)
+      }
       const reserved = reserveTeamHelper(neuroTeam, status, {
-        packageId: `${leadAttempt}:${digest}`, taskType, weight, qoderProbe: probeQoderInstalled(),
+        packageId: `${leadAttempt}:${digest}`, taskType: step?.role === 'verify' ? 'review' : taskType,
+        weight, qoderProbe: probeQoderInstalled(),
       })
-      json(res, 200, { ok: true, slotId: reserved.slotId, packageId: reserved.packageId })
+      const delegation = goal === undefined ? null : provider.claimDelegation({
+        taskId: status.task.task_id, leadAttempt, digest, goal, executor: reserved.slotId, taskType: reserved.taskType, step,
+      })
+      json(res, 200, { ok: true, slotId: reserved.slotId, packageId: reserved.packageId, ...delegation })
+    } catch (error) { json(res, 409, { ok: false, error: error.message }) }
+    return true
+  }
+
+  if (url.pathname === '/api/neuro-team/result') {
+    try {
+      const payload = JSON.parse((await body(req)) || '{}')
+      json(res, 200, { ok: true, ...provider.finishDelegation(payload) })
+    } catch (error) { json(res, 409, { ok: false, error: error.message }) }
+    return true
+  }
+
+  if (url.pathname === '/api/neuro-team/review') {
+    try {
+      const { leadAttempt, attemptId, verdict, reason } = JSON.parse((await body(req)) || '{}')
+      const status = provider?.status?.()
+      if (!status?.busy || status.readOnly || !leadAttempt || status.task?.attempt_id !== leadAttempt) {
+        return json(res, 409, { ok: false, error: 'Нужен активный ход ведущей' }), true
+      }
+      json(res, 200, { ok: true, ...provider.reviewDelegation({
+        taskId: status.task.task_id, leadAttempt, attemptId, verdict, reason,
+      }) })
+    } catch (error) { json(res, 409, { ok: false, error: error.message }) }
+    return true
+  }
+
+  if (url.pathname === '/api/neuro-team/pipeline') {
+    try {
+      const { action, leadAttempt, packets, summary, pipelineId } = JSON.parse((await body(req)) || '{}')
+      const status = provider?.status?.()
+      if (!['plan', 'status', 'accept', 'resume'].includes(action) || !status?.busy || status.readOnly ||
+          !leadAttempt || status.task?.attempt_id !== leadAttempt) {
+        return json(res, 409, { ok: false, error: 'Команда конвейера требует активного хода ведущей' }), true
+      }
+      const pipeline = provider.pipeline(action, { taskId: status.task.task_id, leadAttempt, packets, summary, pipelineId })
+      json(res, 200, { ok: true, pipeline })
     } catch (error) { json(res, 409, { ok: false, error: error.message }) }
     return true
   }

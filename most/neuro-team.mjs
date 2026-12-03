@@ -17,7 +17,7 @@ export const WORK_WEIGHTS = Object.freeze({ small: 1, medium: 3, large: 8 });
 
 // One writer per storage directory. Reservations survive process restarts.
 export function createNeuroTeam({ storage, initialHelperRoster = null, maxAbsDeficit = 16,
-  now = () => Date.now() } = {}) {
+  now = () => Date.now(), getReviews = () => [] } = {}) {
   if (typeof storage !== 'string' || !storage) throw new Error('Не указан каталог хранения');
   if (!Number.isFinite(maxAbsDeficit) || maxAbsDeficit <= 0) throw new Error('Неверный предел дефицита');
   mkdirSync(storage, { recursive: true });
@@ -114,20 +114,16 @@ export function createNeuroTeam({ storage, initialHelperRoster = null, maxAbsDef
   function qualitySummary({ windowDays = 30 } = {}) {
     if (!Number.isFinite(windowDays) || windowDays <= 0) throw new Error('Неверное окно статистики');
     const summary = Object.fromEntries(TASK_TYPES.map(type => [type, {}]));
-    if (!existsSync(logPath)) return summary;
     const cutoff = now() - windowDays * 86400000;
-    for (const line of readFileSync(logPath, 'utf8').split('\n')) {
-      if (!line.trim()) continue;
-      let event;
-      try { event = JSON.parse(line); } catch { continue; }
-      if (event.quotaError || !Number.isFinite(event.timestamp) || event.timestamp < cutoff ||
-          event.timestamp > now() || !TASK_TYPES.includes(event.taskType) || !findSlot(event.slotId)) continue;
-      const group = summary[event.taskType];
-      const row = group[event.slotId] ??= { count: 0, acceptedFirstTry: 0, totalReworks: 0, totalDurationMs: 0 };
+    for (const review of getReviews(cutoff)) {
+      if (!Number.isFinite(review.timestamp) || review.timestamp < cutoff || review.timestamp > now() ||
+          !TASK_TYPES.includes(review.taskType) || !findSlot(review.slotId)) continue;
+      const group = summary[review.taskType];
+      const row = group[review.slotId] ??= { count: 0, acceptedFirstTry: 0, totalReworks: 0, totalDurationMs: 0 };
       row.count += 1;
-      row.acceptedFirstTry += event.acceptedFirstTry ? 1 : 0;
-      row.totalReworks += event.reworks;
-      row.totalDurationMs += event.durationMs;
+      row.acceptedFirstTry += review.verdict === 'accepted' ? 1 : 0;
+      row.totalReworks += review.verdict === 'needs_changes' ? 1 : 0;
+      row.totalDurationMs += Math.max(0, Date.parse(review.endedAt) - Date.parse(review.startedAt));
     }
     for (const group of Object.values(summary)) for (const row of Object.values(group)) {
       row.firstTryRate = row.acceptedFirstTry / row.count;
@@ -186,19 +182,18 @@ export function createNeuroTeam({ storage, initialHelperRoster = null, maxAbsDef
   }
 
   function recordOutcome({ packageId = null, slotId, model = null, taskType = 'search', weight = 3,
-    acceptedFirstTry = true, reworks = 0, durationMs = 0, quotaError = false,
-    transportOutcome = null, leadAttempt = null } = {}) {
+    formatRetries = 0, durationMs = 0, quotaError = false, transportOutcome, leadAttempt = null } = {}) {
     validateWork(taskType, weight);
     if (!findSlot(slotId)) throw new Error(`Неизвестный слот: ${slotId}`);
-    if (!Number.isInteger(reworks) || reworks < 0 || !Number.isFinite(durationMs) || durationMs < 0 ||
-        typeof acceptedFirstTry !== 'boolean' || typeof quotaError !== 'boolean') throw new Error('Неверный результат задачи');
-    if ((transportOutcome !== null && !['returned', 'contract_failed', 'failed'].includes(transportOutcome)) ||
+    if (!Number.isSafeInteger(formatRetries) || formatRetries < 0 ||
+        !Number.isFinite(durationMs) || durationMs < 0 ||
+        typeof quotaError !== 'boolean') throw new Error('Неверный результат задачи');
+    if (!['returned', 'contract_failed', 'failed'].includes(transportOutcome) ||
         (leadAttempt !== null && (typeof leadAttempt !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(leadAttempt)))) {
       throw new Error('Неверная связь с ходом ведущей');
     }
     const event = { timestamp: now(), epoch: state.epoch, packageId, slotId, model, taskType,
-      weight, acceptedFirstTry, reworks, durationMs, quotaError,
-      ...(transportOutcome ? { transportOutcome } : {}), ...(leadAttempt ? { leadAttempt } : {}) };
+      weight, durationMs, quotaError, transportOutcome, formatRetries, ...(leadAttempt ? { leadAttempt } : {}) };
     appendFileSync(logPath, `${JSON.stringify(event)}\n`, 'utf8');
     return event;
   }
@@ -207,8 +202,15 @@ export function createNeuroTeam({ storage, initialHelperRoster = null, maxAbsDef
     const view = snapshot(options);
     const active = view.slots.filter(slot => slot.effectiveShare > 0);
     if (!active.length) return '';
+    const helper = process.env.ALLY_CLIENT === '1' ? 'most/pomoshchnik.mjs' : 'projects/dzhinni/most/pomoshchnik.mjs';
+    const zeroLeadGuard = view.leadRemainder === 0
+      ? 'При доле ведущей 0% НЕ выполняй многопунктовую задачу целиком сама: сначала разбей работу на пакеты (чтение/анализ/проверку — через pipeline plan + team, независимые правки кода — через worktree-writers.mjs batch), а себе оставь план, интеграцию и приёмку. Не обходи team прямым вызовом codex/deepseek, иначе поручение не попадёт в карту хода и приёмку.\n'
+      : '';
     return 'Нейрокоманда: каждую часть задачи, которую можно выполнить отдельно, обязательно поручай через pomoshchnik.mjs team с --lead-attempt текущего хода. ' +
       'Мост выбирает помощницу по долям. Включённый платный слот с долей выше 0% уже разрешён. Ведущая формулирует бриф и принимает результат.\n' +
+      zeroLeadGuard +
+      'После проверки ответа запиши решение: node ' + helper + ' review <ID-попытки-помощницы> accepted|needs_changes|rejected "причина" --lead-attempt=<ID-текущего-хода>. ID помощницы — delegationAttemptId из файла результата.\n' +
+      'Для 2–6 параллельных пакетов доступен конвейер: тем же скриптом pipeline plan <JSON-файл массива {id,goal,acceptance}>, pipeline status, pipeline resume <ID плана>, pipeline accept "итог". Каждой команде передай --lead-attempt. К team добавь --step=ID:execute или --step=ID:verify. Запускай проверку по готовности каждого пакета, затем зафиксируй приёмку.\n' +
       `Активные доли: ${active.map(slot => `${slot.id} ${Number(slot.effectiveShare.toFixed(2))}%`).join(', ')}; ведущая ${Number(view.leadRemainder.toFixed(2))}%.\n` +
       `Квоты и недоступность: ${(options.unavailable ?? []).join(', ') || 'ограничений нет'}.`;
   }

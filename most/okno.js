@@ -1,4 +1,23 @@
 const $=s=>document.querySelector(s);
+const VIEW_LABELS={proiz:'Контент',map:'Дом',team:'Нейрокоманда',zad:'Задачи',wiki:'Навыки',ist:'История работы',spend:'Расход токенов',zdor:'Здоровье',znayu:'Знаю о тебе',dnev:'Дневник',obuch:'Обучение',obr:'Обращения',ostr:'Кто работает'};
+let currentView='map',productionContext=null;
+function updateComposerContextUI(){
+ const el=$('#composerCtx');if(!el)return;
+ if(currentView!=='proiz'){el.textContent='';return}
+ if(!productionContext){el.textContent='Контент · загрузка проекта…';return}
+ const c=productionContext,parts=['Контент',c.title||'без названия',c.stageLabel||c.mode||'мастерская'];
+ if(c.editor?.selectedClip?.name)parts.push('клип: '+c.editor.selectedClip.name);else if(c.focusSceneName)parts.push('сцена: '+c.focusSceneName);
+ if(c.selection)parts.push('выделен фрагмент');el.textContent=parts.join(' · ');
+}
+window.getComposerViewContext=()=>{if(currentView==='map')return null;if(currentView==='proiz')return{view:'proiz',viewLabel:'Контент',production:productionContext};return{view:currentView,viewLabel:VIEW_LABELS[currentView]||currentView}};
+window.notifyProductionSent=payload=>{$('#productionFrame')?.contentWindow?.postMessage({type:'ally-composer-sent',...payload},location.origin)};
+$('#productionFrame')?.addEventListener('load',()=>{$('#productionFrame')?.contentWindow?.postMessage({type:'ally-host-hello',unifiedComposer:true},location.origin)});
+window.addEventListener('message',e=>{
+ if(e.origin!==location.origin||e.source!==$('#productionFrame')?.contentWindow)return;
+ if(e.data?.type==='ally-production-context'){productionContext=e.data.context||null;updateComposerContextUI()}
+ else if(e.data?.type==='ally-production-focus-composer'){if(typeof e.data.prefill==='string'&&e.data.prefill.trim())fillQ(String(e.data.prefill));else $('#q')?.focus()}
+ else if(e.data?.type==='ally-production-open-chat'){if(!chatOnMap())toggleHist(true);else $('#bHist')?.click()}
+});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let phase='idle',golosPlaying=false;const PH={idle:['готова','#4cd99b'],think:['думает','#e5b55c'],work:['работает','#e5b55c'],compact:['Сжимаю контекст текущей сессии','#7ec8e3'],speak:['говорит','#7ec8e3'],ask:['ждёт да','#f5b841'],stalled:['зависание','#ff8c38'],stop:['стоп','#ff5a6e']};
 let themeAccentRgb='0,229,255';
@@ -591,14 +610,18 @@ pervayaZagruzka(0);connect();
 
 function setView(view) {
   if (![ 'map', 'team', 'ist', 'spend', 'none' ].includes(view) && !String(view).startsWith('p-')) view = 'map'
-  $('#vMap').hidden = view !== 'map'
-  $('#tMap').classList.toggle('on', view === 'map')
+  if (typeof currentView !== 'undefined') currentView = view
+  if (typeof updateComposerContextUI === 'function') updateComposerContextUI()
+  const show = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on }
+  const tab = (id, on) => { document.getElementById(id)?.classList.toggle('on', on) }
+  show('vMap', view === 'map')
+  tab('tMap', view === 'map')
 
-  $('#vTeam').hidden = view !== 'team'
-  $('#tTeam').classList.toggle('on', view === 'team')
-  $('#vIst').hidden = view !== 'ist'
-  $('#tIst').classList.toggle('on', view === 'ist' || view === 'spend')
-  $('#vSpend').hidden = view !== 'spend'
+  show('vTeam', view === 'team')
+  tab('tTeam', view === 'team')
+  show('vIst', view === 'ist')
+  tab('tIst', view === 'ist' || view === 'spend')
+  show('vSpend', view === 'spend')
   if (view === 'ist') loadIst(istDen)
   if (view === 'spend') renderSpendPage()
   if (view === 'team') window.loadNeuroTeam?.()
@@ -636,7 +659,7 @@ function setView(view) {
 
 
 
-$('#tMap').onclick=()=>setView('map');$('#tMap').onclick=()=>setView('map');if($('#tTeam'))$('#tTeam').onclick=()=>setView('team');$('#tIst').onclick=()=>setView('ist');$('#bIst').onclick=()=>setView('ist');
+$('#tMap').onclick=()=>setView('map');if($('#tTeam'))$('#tTeam').onclick=()=>setView('team');if($('#tIst'))$('#tIst').onclick=()=>setView('ist');$('#bIst').onclick=()=>setView('ist');
 $('#iSpend')?.addEventListener('click',()=>{setView('spend');$('#spendTitle').focus()});
 $('#spendBack')?.addEventListener('click',()=>{setView('ist');$('#iSpend').focus()});
 

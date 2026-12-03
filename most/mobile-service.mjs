@@ -48,10 +48,19 @@ export async function runMobileService({ adopt = null } = {}) {
   let network = {}
   try { network = JSON.parse(await readFile(join(DATA, 'network.json'), 'utf8')) }
   catch (error) { if (error.code !== 'ENOENT') { await proxy.close(); throw error } }
+  // Основной путь телефона — ВПС-релей публичном релее (connector.cjs → 127.0.0.1:8800). Старый туннель
+  // cloudflared остаётся только выключенным резервом: "tunnel": "off" и "relayOrigin" в network.json.
+  // Без этого его перезапуск снова перепишет адрес телефона и уронит подключение.
+  const relayOnly = network.tunnel === 'off'
+  let relayOrigin = ''
+  if (relayOnly) {
+    try { relayOrigin = validOrigin(network.relayOrigin) }
+    catch (error) { await proxy.close(); throw error }
+  }
   let namedOrigin = ''
   const tokenFile = join(DATA, 'named', 'token')
   try {
-    if (network.namedOrigin !== undefined) {
+    if (!relayOnly && network.namedOrigin !== undefined) {
       namedOrigin = validOrigin(network.namedOrigin)
       const token = await stat(tokenFile)
       if (!token.isFile() || !token.size || adopt) throw new Error('Invalid named tunnel configuration')
@@ -61,12 +70,30 @@ export async function runMobileService({ adopt = null } = {}) {
   try { if (network.edgeProxyPort) edgeRelay = await createMobileEdgeRelay({ proxyPort: network.edgeProxyPort,
     ensureProxy: network.edgeProxyPort === 18118 ? sharedMobileProxy() : null }) }
   catch (error) { await proxy.close(); throw error }
-  let child = null, closed = false, retry = null, adoptedWatch = null, origin = '', failures = 0
+  let child = null, closed = false, retry = null, adoptedWatch = null, relayWatch = null, origin = '', failures = 0
   const runtime = async extra => writeFile(join(DATA, 'runtime.json'), JSON.stringify({ pid: process.pid,
-    tunnelPid: child?.pid ?? null, origin, mode: namedOrigin ? 'named' : 'quick',
+    tunnelPid: child?.pid ?? null, origin, mode: relayOnly ? 'relay' : namedOrigin ? 'named' : 'quick',
     edgeVia: edgeRelay ? 'local-http-proxy' : 'direct', ...extra }, null, 2))
   async function start() {
     if (closed) return
+    if (relayOnly) {
+      origin = relayOrigin
+      // Мост может подниматься позже службы. Адрес повторяем, пока он не принят: иначе телефон
+      // останется на старом адресе, а runtime.json будет врать «ready».
+      const announce = async () => {
+        try { await control('origin', { origin }); await runtime({ state: 'ready', tunnel: 'off' }); return true }
+        catch (e) {
+          await runtime({ state: 'offline', tunnel: 'off', reason: 'bridge-not-ready',
+            bridge: 'не принял адрес: ' + (e?.message || e) }).catch(() => {})
+          return false
+        }
+      }
+      if (!(await announce())) {
+        relayWatch = setInterval(() => { void announce().then(ok => { if (ok) { clearInterval(relayWatch); relayWatch = null } }) }, 15000)
+        relayWatch.unref?.()
+      }
+      return
+    }
     origin = ''; await runtime({ state: 'connecting' })
     const tunnelArgs = namedOrigin ? ['--metrics', '127.0.0.1:0', 'run', '--token-file', tokenFile] : ['--url', 'http://127.0.0.1:8800']
     child = spawn(EXE, ['tunnel', '--no-autoupdate', '--protocol', 'http2',
@@ -121,7 +148,7 @@ export async function runMobileService({ adopt = null } = {}) {
     }
     child.once('error', end); child.once('exit', end)
   }
-  const close = async () => { if (closed) return; closed = true; clearTimeout(retry); clearInterval(adoptedWatch); child?.kill(); await proxy.close(); await edgeRelay?.close(); await runtime({ state: 'stopped' }) }
+  const close = async () => { if (closed) return; closed = true; clearTimeout(retry); clearInterval(adoptedWatch); clearInterval(relayWatch); child?.kill(); await proxy.close(); await edgeRelay?.close(); await runtime({ state: 'stopped' }) }
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => { void close().finally(() => process.exit(0)) })
   if (adopt) {
     // The maintenance command verifies the existing cloudflared process before handing it over.

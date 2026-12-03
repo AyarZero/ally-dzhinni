@@ -393,7 +393,7 @@
         <p class="es-account-meta" data-chrome-status role="status"></p>
         <p class="es-account-meta" data-chrome-hint>В расширении «AllY — вкладка Chrome» можно один раз подключить все сайты текущего профиля.</p>
         <div class="es-account-actions"><button type="button" data-chrome-action="invite">Получить код</button>
-          <button type="button" data-chrome-action="disconnect" hidden>Отключить Chrome</button></div>
+          <button type="button" data-chrome-action="disconnect" hidden>Остановить доступ AllY</button></div>
         ${chromeCode?`<label class="es-account-label">Одноразовый код на 2 минуты <input data-chrome-code readonly value="${esc(chromeCode)}"></label>`:''}
         ${document.documentElement?.dataset.client==='true'?'<p class="es-account-meta">Установка расширения: открой chrome://extensions, включи режим разработчика и выбери «Загрузить распакованное расширение». Укажи папку chrome в папке AllY.</p>':''}
       </details>`;
@@ -413,7 +413,7 @@
     const panel=sheet?.querySelector('[data-chrome-panel]');
     if(!panel)return;
     const status=chromeProfile?(chromeConnected?'Подключены все сайты профиля':'Профиль сохранён. Жду связи с Chrome.'):
-      chromeOrigin?`Подключена вкладка ${chromeOrigin}`:'Chrome не подключён';
+      chromeOrigin?`Доступ AllY к вкладке ${chromeOrigin}`:'Доступ AllY к Chrome отключён';
     const statusLine=panel.querySelector('[data-chrome-status]');
     if(statusLine.textContent!==(chromeNote||status))statusLine.textContent=chromeNote||status;
     panel.querySelector('[data-chrome-hint]').hidden=chromeProfile;
@@ -431,7 +431,8 @@
       chromeConnected=result.connected===true;
       const codeClosed=Boolean(chromeCode&&action==='status'&&!result.awaitingCode);
       if(action==='invite') {chromeCode=result.code;chromeNote='Вставь этот код в расширение.';}
-      else if(action==='disconnect'||codeClosed||oldOrigin!==chromeOrigin) {chromeCode='';chromeNote='';}
+      else if(action==='disconnect') {chromeCode='';chromeNote='Доступ остановлен. Вкладкой снова управляешь ты.';}
+      else if(codeClosed||oldOrigin!==chromeOrigin||!chromeCode) {chromeCode='';chromeNote='';}
       if(action!=='status'||oldOrigin!==chromeOrigin||codeClosed) {
         if(sheet?.open&&sheetNet==='accounts'&&accountEngine==='codex')renderSheet();
         sheet?.querySelector('[data-chrome-code]')?.select();

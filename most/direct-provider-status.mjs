@@ -9,6 +9,8 @@ import { evaluateCompactionLatch } from './compaction-latch.mjs'
 import { configuredHelperRoster } from './helper-policy.mjs'
 import { queuedMessage, claudeAutoCompactTokens } from './direct-provider-actions.mjs'
 import { codexThreadId } from './live-resource.mjs'
+import { pipelineSnapshot } from '../core/task-pipeline.mjs'
+import { workMap } from './helper-activity.mjs'
 
 export function providerStatus({
   core, ACTIVE, saved, executor, agyModel, busy, currentTokensFor, codexCompactionEligibility,
@@ -64,7 +66,9 @@ export function providerStatus({
         title: activeInput.content.slice(0, 180), status: 'running', inputPhase: 'starting' }
     : saved.currentTask
   const tokenatorLead = executor === 'claude' && isTokenator(activeRoute?.model || saved.executorSettings.claude?.model)
+  const plan = task?.task_id ? workMap(pipelineSnapshot(core.store, task.task_id)) : null
   return { provider: 'direct', executor, serverPid: process.pid, bridgeGeneration: generation, core: core.status(), selection: core.selectionStatus(),
+    workMap: plan,
     tokenSpend: tokenSpend(storage),
     busy, draining, dispatching: dispatching || compacting || !!compactSaving || expediting || reordering || stopping || !!steering || codexSwitching || workspaceSwitching,
     queued: saved.queue.filter(item => item.state === 'prepared').length,
@@ -76,7 +80,7 @@ export function providerStatus({
     paused, error, waiting: compacting ? (executor === 'antigravity' ? 'Готовлю новую сессию с переносом контекста' : 'Сжимаю контекст текущей сессии') : compactWait?.message || waiting, task,
     executorSettings: saved.executorSettings, executorCatalog: executorCatalog(saved.executorSettings).filter(row => !PARKED.has(row.id)),
     context: executor === 'claude' ? claudeMeasured ?? unknownContext() : executor === 'antigravity' ? antigravityMeasured : null,
-    deepseekUsage: enrichDeepseekUsage(saved.deepseekUsage || null),
+    deepseekUsage: { ...enrichDeepseekUsage(saved.deepseekUsage || null), ...(saved.deepseekSession?.active && Number.isFinite(saved.deepseekSession.totalCny) ? { session_total_cny: saved.deepseekSession.totalCny, session_turns: saved.deepseekSession.turns } : {}) },
     antigravityContext: antigravityMeasured, antigravityContextLimit: AGY_CONTEXT_LIMIT, contextPolicy: saved.contextPolicy,
     claudeAutoCompactTokens: claudeAutoCompactTokens(claudeMeasured?.model || saved.executorSettings.claude?.model),
     contextCompaction: compactStoreUnknown ? {state:'unknown'} : compaction && !compactSaving ? { state: compaction.state, requestedAt: compaction.requestedAt, mode: compaction.mode, ...(compactWait ? { message: compactWait.message } : {}) } : null,

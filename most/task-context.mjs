@@ -121,7 +121,7 @@ export function taskPrompt({ repo, workspace = repo, content, ticket = null, lea
       readOnly ? readOnlyNotice(blockedBy)
         : lease ? `Резервирование родителя: agent=${lease.agent}, session=${lease.session}. Проверь agent_shift status перед записью; наследуй только эту действующую смену.`
         : 'Перед записью соблюдай agent_shift по CORE.',
-      ...(lead ? ['Ты — ведущая в этом ходе. В конце ответа — блок <ocenka>{…}</ocenka> (поля как в начале беседы); об оценке в тексте владельцу не пиши.'] : []),
+      ...(lead ? ['Ты — ведущая в этом ходе. В конце ответа — блок <ocenka>{…}</ocenka> (обязательно поле poruchila: массив поручений или [], и остальные поля как в начале беседы); об оценке в тексте владельцу не пиши.'] : []),
       ...(lead ? [HELPER_POLICY] : []),
     ]
     short.push(communication, ...stateLines(context))
@@ -144,7 +144,7 @@ export function taskPrompt({ repo, workspace = repo, content, ticket = null, lea
     CHOICE_QUESTION_RULE,
     ...(executor === 'antigravity' ? [ANTIGRAVITY_BG_RULE] : []),
     'При явном запрете владельца на инструменты/изменения выполни запрос без чтения файлов и без помощников.',
-    'Каждую новую готовую APK сразу прикладывай владельцу отдельной строкой «📎 projects/dzhinni/android/vypuski/имя.apk»: карточкой скачивания, а не Markdown- или внешней ссылкой. Проверь файл и имя. Не спрашивай, выдавать ли сборку; готовые версии не перезаписывай.',
+    'Каждую новую готовую APK сразу прикладывай владельцу отдельной строкой «📎 projects/dzhinni/android/vypuski/имя.apk»: карточкой скачивания, а не Markdown- или внешней ссылкой. Перед выдачей скачай тот же выпуск через мобильный шлюз по /mobile/releases/имя.apk и сравни SHA-256 с подписанной сборкой. Для сборки из временной папки проверь, что копия есть и в действующей папке выпусков шлюза. Готовые версии не перезаписывай.',
     FILE_DELIVERY,
     ...(!readOnly ? [fileReadTip(repo)] : []),
     readOnly ? readOnlyNotice(blockedBy)

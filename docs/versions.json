@@ -1,8 +1,237 @@
 {
-  "current": "0.1.3",
+  "current": "0.1.4",
   "birthday": "2026-11-23",
   "license": "MIT",
   "releases": [
+    {
+      "version": "v0.1.4",
+      "date": "2026-12-02",
+      "status": "released",
+      "ru": {
+        "title": "AllY · Джинни v0.1.4",
+        "summary": "Защита квот, понятные статусы и проверка результатов Нейрокоманды.",
+        "added": [
+          "При исчерпании квоты ход останавливается с сохранением сессии и предупреждением. После восстановления квоты тревога снимается без обрыва помощников.",
+          "Экономная проверка доступности нейросетей и понятные статусы очереди, связи и фоновых дел без выдуманных процентов.",
+          "Конвейер «Нейрокоманды»: независимая проверка результатов, запись приёмки ведущей, лимиты помощников и локальный контроль бюджета OpenRouter.",
+          "Шесть сохранённых тем оформления, вкладка «Дом» и автоматическая сверка долговременных указаний пользователя при разборе уроков."
+        ],
+        "knownLimits": [
+          "Для нейросетей нужен интернет. Локальный бюджет не заменяет учёт провайдера."
+        ],
+        "nextFocus": "Проверка восстановления после квот и установки на чистой Windows."
+      },
+      "en": {
+        "title": "AllY v0.1.4",
+        "summary": "Quota protection, clear statuses and Neuroteam result reviews.",
+        "added": [
+          "When quota runs out, the turn stops with the session saved and a warning. The alert clears when quota returns without interrupting helpers.",
+          "Low-cost AI availability checks and clear queue, connection and background task statuses without invented percentages.",
+          "Neuroteam pipeline with independent result checks, recorded lead acceptance, helper limits and local OpenRouter budget tracking.",
+          "Six saved appearance themes, a Home tab and automatic checks against lasting user instructions when reviewing lessons."
+        ],
+        "knownLimits": [
+          "AI connections need internet. Local budgets do not replace provider accounting."
+        ],
+        "nextFocus": "Test quota recovery and installation on clean Windows."
+      },
+      "zh-CN": {
+        "title": "AllY v0.1.4",
+        "summary": "配额保护、清晰的状态和神经团队结果审核。",
+        "added": [
+          "配额耗尽时停止当前轮次、保存会话并发出警告。配额恢复后解除警报，不中断助手。",
+          "以较低开销检查 AI 可用性，清晰显示队列、连接和后台任务状态，不编造百分比。",
+          "神经团队流水线支持独立检查结果、记录负责人验收、限制助手用量以及本地跟踪 OpenRouter 预算。",
+          "六种可保存的外观主题、“主页”标签页，以及在复盘经验时自动核对用户长期指示。"
+        ],
+        "knownLimits": [
+          "连接 AI 需要互联网。本地预算不能替代服务商账单。"
+        ],
+        "nextFocus": "检查配额恢复和全新 Windows 上的安装。"
+      },
+      "uk": {
+        "title": "AllY v0.1.4",
+        "summary": "Захист квот, зрозумілі статуси й перевірка результатів Нейрокоманди.",
+        "added": [
+          "Після вичерпання квоти хід зупиняється зі збереженням сесії та попередженням. Після відновлення квоти тривога знімається без переривання помічників.",
+          "Ощадлива перевірка доступності нейромереж і зрозумілі статуси черги, зв’язку та фонових справ без вигаданих відсотків.",
+          "Конвеєр Нейрокоманди: незалежна перевірка результатів, запис приймання керівницею, ліміти помічників і локальний контроль бюджету OpenRouter.",
+          "Шість збережених тем, вкладка «Дім» і автоматична звірка довготривалих вказівок користувача під час розбору уроків."
+        ],
+        "knownLimits": [
+          "Нейромережам потрібен інтернет. Локальний бюджет не замінює облік провайдера."
+        ],
+        "nextFocus": "Перевірка відновлення квот і встановлення на чистій Windows."
+      },
+      "vi": {
+        "title": "AllY v0.1.4",
+        "summary": "Bảo vệ hạn mức, trạng thái rõ ràng và kiểm tra kết quả nhóm AI.",
+        "added": [
+          "Khi hết hạn mức, lượt chạy dừng, lưu phiên và hiện cảnh báo. Cảnh báo được gỡ khi hạn mức phục hồi mà không ngắt trợ lý.",
+          "Kiểm tra khả năng truy cập AI tiết kiệm và hiển thị rõ hàng đợi, kết nối, tác vụ nền mà không bịa phần trăm.",
+          "Quy trình nhóm AI có kiểm tra kết quả độc lập, ghi nhận nghiệm thu của người dẫn dắt, giới hạn trợ lý và theo dõi ngân sách OpenRouter cục bộ.",
+          "Sáu chủ đề giao diện được lưu, thẻ Nhà và tự động đối chiếu chỉ dẫn lâu dài của người dùng khi xem lại bài học."
+        ],
+        "knownLimits": [
+          "AI cần internet. Ngân sách cục bộ không thay thế số liệu nhà cung cấp."
+        ],
+        "nextFocus": "Kiểm tra phục hồi hạn mức và cài đặt trên Windows sạch."
+      },
+      "hi": {
+        "title": "AllY v0.1.4",
+        "summary": "कोटा सुरक्षा, स्पष्ट स्थिति और AI टीम के परिणामों की समीक्षा।",
+        "added": [
+          "कोटा समाप्त होने पर सत्र सहेजकर चेतावनी के साथ चाल रोक दी जाती है। कोटा लौटने पर सहायकों को बाधित किए बिना चेतावनी हटती है।",
+          "AI उपलब्धता की किफायती जाँच और कतार, कनेक्शन तथा पृष्ठभूमि कार्यों की स्पष्ट स्थिति, बिना मनगढ़ंत प्रतिशत के।",
+          "AI टीम की प्रक्रिया में परिणामों की स्वतंत्र जाँच, प्रमुख की स्वीकृति का रिकॉर्ड, सहायकों की सीमाएँ और स्थानीय OpenRouter बजट निगरानी।",
+          "छह सहेजी गई थीम, होम टैब और सीखों की समीक्षा के समय उपयोगकर्ता के दीर्घकालिक निर्देशों का स्वचालित मिलान।"
+        ],
+        "knownLimits": [
+          "AI के लिए इंटरनेट चाहिए। स्थानीय बजट प्रदाता के हिसाब का विकल्प नहीं है।"
+        ],
+        "nextFocus": "कोटा बहाली और साफ Windows पर स्थापना की जाँच।"
+      },
+      "ja": {
+        "title": "AllY v0.1.4",
+        "summary": "利用枠の保護、明確な状態表示、AIチームの結果確認。",
+        "added": [
+          "利用枠が尽きるとセッションを保存して処理を停止し、警告を表示します。枠の回復後は補助エージェントを中断せず警告を解除します。",
+          "通信量を抑えたAIの利用可否確認と、架空の進捗率を使わないキュー・接続・バックグラウンド作業の状態表示。",
+          "AIチームの工程に独立した結果検証、リーダーの受入記録、補助エージェントの上限、OpenRouter予算のローカル管理を追加。",
+          "保存できる6種類のテーマ、「ホーム」タブ、教訓を振り返る際のユーザーの長期指示との自動照合。"
+        ],
+        "knownLimits": [
+          "AIにはインターネットが必要です。ローカル予算はプロバイダーの会計に代わりません。"
+        ],
+        "nextFocus": "利用枠の復帰とクリーンなWindowsへのインストールを確認。"
+      },
+      "de": {
+        "title": "AllY v0.1.4",
+        "summary": "Quotenschutz, klare Statusmeldungen und Prüfung der KI-Teamergebnisse.",
+        "added": [
+          "Bei erschöpftem Kontingent stoppt der Durchlauf mit gespeicherter Sitzung und Warnung. Nach der Erholung verschwindet die Warnung, ohne Helfer zu unterbrechen.",
+          "Sparsame KI-Verfügbarkeitsprüfungen und klare Angaben zu Warteschlange, Verbindung und Hintergrundaufgaben ohne erfundene Prozentwerte.",
+          "KI-Team-Ablauf mit unabhängiger Ergebnisprüfung, protokollierter Abnahme durch die Leitung, Helferlimits und lokaler OpenRouter-Budgetkontrolle.",
+          "Sechs gespeicherte Designs, ein Zuhause-Tab und automatischer Abgleich dauerhafter Nutzeranweisungen bei der Auswertung von Lektionen."
+        ],
+        "knownLimits": [
+          "KI benötigt Internet. Lokale Budgets ersetzen nicht die Abrechnung des Anbieters."
+        ],
+        "nextFocus": "Quotenerholung und Installation auf frischem Windows prüfen."
+      },
+      "fr": {
+        "title": "AllY v0.1.4",
+        "summary": "Protection des quotas, états clairs et vérification des résultats de l’équipe IA.",
+        "added": [
+          "Quand le quota est épuisé, le tour s’arrête avec sauvegarde de la session et avertissement. L’alerte disparaît au rétablissement du quota sans interrompre les assistants.",
+          "Vérifications économes de la disponibilité des IA et états clairs de la file, de la connexion et des tâches de fond, sans pourcentages inventés.",
+          "Circuit de l’équipe IA avec vérification indépendante des résultats, validation de la responsable consignée, limites des assistants et suivi local du budget OpenRouter.",
+          "Six thèmes enregistrés, un onglet Accueil et rapprochement automatique des consignes durables de l’utilisateur lors de l’analyse des leçons."
+        ],
+        "knownLimits": [
+          "L’IA nécessite internet. Le budget local ne remplace pas la comptabilité du fournisseur."
+        ],
+        "nextFocus": "Vérifier la reprise des quotas et l’installation sur Windows vierge."
+      },
+      "he": {
+        "title": "AllY v0.1.4",
+        "summary": "הגנה על מכסות, מצבים ברורים ובדיקת תוצאות צוות הבינה המלאכותית.",
+        "added": [
+          "כשהמכסה נגמרת, הסבב נעצר עם שמירת ההפעלה ואזהרה. כשהמכסה מתחדשת, ההתראה מוסרת בלי להפסיק את העוזרים.",
+          "בדיקות חסכוניות של זמינות מודלים ומצבים ברורים לתור, לחיבור ולמשימות רקע, בלי אחוזים מומצאים.",
+          "תהליך צוות עם בדיקה עצמאית של התוצאות, תיעוד אישור המובילה, מגבלות לעוזרים ומעקב מקומי אחר תקציב OpenRouter.",
+          "שש ערכות עיצוב שמורות, לשונית בית והתאמה אוטומטית להוראות הקבועות של המשתמש בעת סקירת לקחים."
+        ],
+        "knownLimits": [
+          "נדרש אינטרנט למודלים. תקציב מקומי אינו מחליף את חשבונות הספק."
+        ],
+        "nextFocus": "בדיקת התאוששות המכסה והתקנה במערכת Windows נקייה."
+      },
+      "ar": {
+        "title": "AllY v0.1.4",
+        "summary": "حماية الحصص وحالات واضحة ومراجعة نتائج فريق الذكاء الاصطناعي.",
+        "added": [
+          "عند نفاد الحصة تتوقف الجولة مع حفظ الجلسة وإظهار تحذير. يزول التنبيه بعد استعادة الحصة دون قطع عمل المساعدين.",
+          "فحص اقتصادي لتوفر النماذج وحالات واضحة للطابور والاتصال والمهام الخلفية دون نسب مئوية مختلقة.",
+          "مسار فريق الذكاء الاصطناعي مع تحقق مستقل من النتائج وتسجيل قبول القائدة وحدود للمساعدين ومراقبة محلية لميزانية OpenRouter.",
+          "ست سمات مظهر محفوظة وعلامة تبويب «المنزل» ومطابقة تلقائية لتعليمات المستخدم الدائمة عند مراجعة الدروس."
+        ],
+        "knownLimits": [
+          "تحتاج النماذج إلى الإنترنت. الميزانية المحلية لا تحل محل حسابات المزود."
+        ],
+        "nextFocus": "اختبار استعادة الحصة والتثبيت على Windows نظيف."
+      },
+      "es": {
+        "title": "AllY v0.1.4",
+        "summary": "Protección de cuotas, estados claros y revisión de resultados del equipo de IA.",
+        "added": [
+          "Al agotarse la cuota, el turno se detiene guardando la sesión y mostrando una advertencia. La alerta se retira al recuperarse la cuota sin interrumpir a los asistentes.",
+          "Comprobaciones económicas de disponibilidad de IA y estados claros de cola, conexión y tareas en segundo plano, sin porcentajes inventados.",
+          "Proceso del equipo de IA con verificación independiente de resultados, registro de aceptación de la responsable, límites de asistentes y control local del presupuesto de OpenRouter.",
+          "Seis temas guardados, pestaña Inicio y cotejo automático de las instrucciones duraderas del usuario al revisar lecciones."
+        ],
+        "knownLimits": [
+          "La IA requiere internet. El presupuesto local no sustituye la contabilidad del proveedor."
+        ],
+        "nextFocus": "Comprobar la recuperación de cuotas y la instalación en Windows limpio."
+      },
+      "pt-BR": {
+        "title": "AllY v0.1.4",
+        "summary": "Proteção de cotas, estados claros e revisão dos resultados da equipe de IA.",
+        "added": [
+          "Ao esgotar a cota, o turno para com a sessão salva e um aviso. O alerta é removido quando a cota volta, sem interromper os assistentes.",
+          "Verificações econômicas de disponibilidade da IA e estados claros de fila, conexão e tarefas em segundo plano, sem porcentagens inventadas.",
+          "Fluxo da equipe de IA com verificação independente dos resultados, registro do aceite da líder, limites dos assistentes e controle local do orçamento OpenRouter.",
+          "Seis temas salvos, aba Início e conferência automática das instruções duradouras do usuário ao revisar lições."
+        ],
+        "knownLimits": [
+          "A IA precisa de internet. O orçamento local não substitui a contabilidade do provedor."
+        ],
+        "nextFocus": "Verificar a recuperação de cotas e a instalação em Windows limpo."
+      },
+      "ko": {
+        "title": "AllY v0.1.4",
+        "summary": "할당량 보호, 명확한 상태 표시와 AI 팀 결과 검토.",
+        "added": [
+          "할당량이 소진되면 세션을 저장하고 경고와 함께 실행을 중지합니다. 할당량이 복구되면 보조 에이전트를 중단하지 않고 경고를 해제합니다.",
+          "비용을 아끼는 AI 가용성 확인과 임의의 백분율을 쓰지 않는 대기열, 연결, 백그라운드 작업 상태 표시.",
+          "AI 팀 작업 흐름에 독립적인 결과 검증, 리더의 승인 기록, 보조 에이전트 한도와 로컬 OpenRouter 예산 관리를 추가했습니다.",
+          "저장되는 여섯 가지 테마, 홈 탭, 교훈 검토 시 사용자의 장기 지시 자동 대조."
+        ],
+        "knownLimits": [
+          "AI에는 인터넷이 필요합니다. 로컬 예산은 제공업체의 사용 내역을 대체하지 않습니다."
+        ],
+        "nextFocus": "할당량 복구와 새 Windows 환경에서의 설치 확인."
+      },
+      "tr": {
+        "title": "AllY v0.1.4",
+        "summary": "Kota koruması, açık durum bilgileri ve yapay zekâ ekibi sonuç denetimi.",
+        "added": [
+          "Kota tükendiğinde oturum kaydedilir ve tur uyarıyla durur. Kota yenilenince yardımcılar kesintiye uğramadan uyarı kaldırılır.",
+          "Ekonomik yapay zekâ erişilebilirlik kontrolleri; uydurma yüzdeler olmadan kuyruk, bağlantı ve arka plan işi durumları.",
+          "Yapay zekâ ekibi sürecinde bağımsız sonuç denetimi, liderin kabul kaydı, yardımcı sınırları ve yerel OpenRouter bütçe takibi.",
+          "Kaydedilen altı tema, Ana Sayfa sekmesi ve dersler incelenirken kullanıcının kalıcı talimatlarıyla otomatik karşılaştırma."
+        ],
+        "knownLimits": [
+          "Yapay zekâ internet gerektirir. Yerel bütçe sağlayıcının hesaplarının yerini tutmaz."
+        ],
+        "nextFocus": "Kota toparlanmasını ve temiz Windows kurulumunu denetlemek."
+      },
+      "id": {
+        "title": "AllY v0.1.4",
+        "summary": "Perlindungan kuota, status yang jelas dan pemeriksaan hasil tim AI.",
+        "added": [
+          "Saat kuota habis, giliran berhenti dengan sesi tersimpan dan peringatan. Peringatan dihapus setelah kuota pulih tanpa memutus asisten.",
+          "Pemeriksaan ketersediaan AI yang hemat dan status antrean, koneksi serta tugas latar yang jelas tanpa persentase rekaan.",
+          "Alur tim AI dengan pemeriksaan hasil independen, catatan penerimaan pemimpin, batas asisten dan pemantauan anggaran OpenRouter secara lokal.",
+          "Enam tema tersimpan, tab Beranda dan pencocokan otomatis instruksi jangka panjang pengguna saat meninjau pelajaran."
+        ],
+        "knownLimits": [
+          "AI memerlukan internet. Anggaran lokal tidak menggantikan pencatatan penyedia."
+        ],
+        "nextFocus": "Memeriksa pemulihan kuota dan pemasangan pada Windows bersih."
+      }
+    },
     {
       "version": "v0.1.3",
       "zh-CN": {

@@ -110,13 +110,7 @@ export function otzyvy({ here, repo, versiya, log, naOtvet }) {
     return 'отчёт ушёл разработчикам'
   }
 
-  let obnovlenieYashchika = null
-  function yashchik() {
-    obnovlenieYashchika ??= poluchitOtvety().finally(() => { obnovlenieYashchika = null })
-    return obnovlenieYashchika
-  }
-
-  async function poluchitOtvety() {
+  async function yashchik() {
     await gotov
     if (!adres || !s.id) return
     try {

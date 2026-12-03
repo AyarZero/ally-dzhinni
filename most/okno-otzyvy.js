@@ -1,9 +1,10 @@
 /* отзывы разработчикам: только в клиентской сборке */
+const VID={zapusk:'запуск',etap:'этап знакомства',navyk:'новый навык',oshibka:'ошибка',trudnost:'трудность',soglasie:'согласие'};
 const vremya=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 async function loadOtz(open){
  let o;try{o=await (await fetch('/api/otzyvy')).json()}catch{return}
- if(!o.vkl)return;$('#bOtz').hidden=false;if(!$('#otzText'))renderOtz();otzAddThread();renderOtzThread(o);
- if(open){$('#otz').classList.add('open');otzPoll(true)}
+ if(!o.vkl)return;$('#bOtz').hidden=false;renderOtz();otzAddThread();renderOtzThread(o);
+ if(open)$('#otz').classList.add('open');
 }
 const OTZ_EXT={'.txt':2*1024*1024,'.md':2*1024*1024,'.png':10*1024*1024,'.jpg':10*1024*1024,'.jpeg':10*1024*1024,'.webp':10*1024*1024,'.gif':10*1024*1024,'.mp4':25*1024*1024,'.webm':25*1024*1024,'.mov':25*1024*1024};
 let otzFiles=[];
@@ -101,5 +102,6 @@ $('#otzB').addEventListener('click',e=>{
  const hidden=$('#otzKind');if(hidden)hidden.value=kindBtn.dataset.otzKind;
  $('#otzB').querySelectorAll('[data-otz-kind]').forEach(btn=>btn.classList.toggle('on',btn===kindBtn));
 });
-$('#bOtz').onclick=()=>loadOtz(true);$('#bOtzX').onclick=()=>{$('#otz').classList.remove('open');otzPoll(false)};
+$('#bOtz').onclick=()=>{loadOtz(true);otzPoll(true)};$('#bOtzX').onclick=()=>{$('#otz').classList.remove('open');otzPoll(false)};
 loadOtz(false);
+
