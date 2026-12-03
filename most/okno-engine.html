@@ -229,16 +229,13 @@ body.drag::before{outline:2px dashed var(--accent);outline-offset:-12px}
 .mf a{color:var(--accent);font-size:12px;font-family:'JetBrains Mono',monospace;text-decoration:none;border:1px solid var(--line);padding:3px 7px}
 .hb{all:unset;cursor:pointer;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);padding:5px 9px;border:1px solid var(--line);position:relative}
 .hb:hover,.hb.on{color:var(--accent);border-color:var(--accent)}
-.phone-dialog{box-sizing:border-box;width:min(420px,calc(100vw - 32px));max-height:90vh;overflow:auto;padding:24px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);box-shadow:0 24px 100px #0009}
-.phone-dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}
-.phone-dialog h2{font-size:20px;margin:0}.phone-dialog p{font-size:14px;line-height:1.5;color:var(--dim)}
-.phone-dialog .phone-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.phone-dialog button{font:inherit;cursor:pointer;border-radius:10px;padding:10px 14px;background:var(--surface);color:var(--ink);border:1px solid var(--line);min-height:44px}
-.phone-dialog .phone-close{font-size:24px;padding:0;width:44px;background:transparent;border:0}
-.phone-dialog .phone-qr{display:block;box-sizing:border-box;width:min(100%,280px);height:auto;aspect-ratio:1;margin:20px auto;padding:12px;background:white;border-radius:12px}
-.phone-dialog [hidden]{display:none!important}.phone-dialog a{color:var(--accent)}
-.phone-dialog textarea{box-sizing:border-box;width:100%;min-height:80px;margin:12px 0;background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:8px;font:12px monospace;overflow-wrap:anywhere}
-.phone-dialog details{margin-top:20px;font-size:13px}.phone-dialog summary{cursor:pointer;color:var(--dim)}
+.attachment-dialog{box-sizing:border-box;width:min(420px,calc(100vw - 32px));max-height:90vh;overflow:auto;padding:24px;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--ink);box-shadow:0 24px 100px #0009}
+.attachment-dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}
+.attachment-dialog h2{font-size:20px;margin:0}.attachment-dialog p{font-size:14px;line-height:1.5;color:var(--dim)}
+.attachment-dialog .attachment-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.attachment-dialog button{font:inherit;cursor:pointer;border-radius:10px;padding:10px 14px;background:var(--surface);color:var(--ink);border:1px solid var(--line);min-height:44px}
+.attachment-dialog .attachment-close{font-size:24px;padding:0;width:44px;background:transparent;border:0}
+.attachment-dialog [hidden]{display:none!important}.attachment-dialog a{color:var(--accent)}
 .fb.hb{position:relative;padding:0 10px;height:32px;display:grid;place-items:center;letter-spacing:.2em}
 .hb b{position:absolute;top:-6px;right:-6px;min-width:15px;height:15px;border-radius:8px;background:var(--accent);color:var(--bg);font-size:9px;letter-spacing:0;display:grid;place-items:center;padding:0 3px}
 #hist{position:fixed;top:0;right:0;bottom:0;z-index:40;width:min(480px,100vw);display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line);transform:translateX(100%);transition:transform .35s cubic-bezier(.6,0,.2,1)}
@@ -355,6 +352,7 @@ kbd{flex:none;align-self:flex-start;font-family:'JetBrains Mono',monospace;font-
 /* дневник «Честный разговор»: тихая комната — без карты{position:relative;z-index:1;padding:8px 24px 170px;max-width:760px;margin:0 auto}
 #dLog{padding:18px 0}#dLog .dm{margin:0 0 18px;line-height:1.6;white-space:pre-wrap;font-size:16px}
 #dLog .dm.ch{margin-left:15%;color:var(--dim);font-size:15px;border-left:2px solid var(--line,rgba(var(--ink-rgb),.12));padding-left:12px}
+#dLog .dm .dprod{display:block;margin-top:8px;font-size:12px}
 #dLog .dm small{display:block;font-size:10px;color:var(--dim);margin-bottom:3px;font-family:'JetBrains Mono',monospace}
 #dLog .dum{color:var(--dim);font-style:italic}
 #dLog .dpust{color:var(--dim);line-height:1.7;padding:24px 0}
@@ -606,7 +604,7 @@ html[data-theme=light] .prog i{filter:brightness(.55) saturate(.7)}
   <div class="brand"><b>AllY</b><span id="providerName">подключаю исполнителя</span></div>
   <nav class="tabs"><button class="tab on" id="tMap">Дом</button><button class="tab" id="tTeam" title="Нейрокоманда: ведущая, доступные помощники и доли работы">Нейрокоманда</button></nav>
   <div class="st"><span><i class="dot" id="dLink"></i><span id="tLink">нет связи</span></span><span class="hide mono" id="tRepo"></span><span class="mono" id="clock"></span>
-    <button class="hb" id="bPhone" type="button" title="Подключить телефон по QR-коду" aria-haspopup="dialog">Телефон</button>
+
     <label class="theme-control"><span>Тема</span><select id="desktopTheme" aria-label="Цветовая тема интерфейса"><option value="teal">Бирюзовая</option><option value="graphite" selected>Графит</option><option value="midnight">Полночь</option><option value="noir">Тёмная</option><option value="light">Светлая</option><option value="lis">ЛиС</option></select></label>
     <details id="codexMenu" class="codex-menu" hidden><summary class="hb" title="Вход в Codex и управление очередью">Codex</summary><section id="codexBar" class="codex-bar" hidden>
   <div class="controls"><b id="codexStatus">Codex</b><button class="hb" id="codexLogin">Войти в Codex</button><button class="hb" id="codexDevice">Войти по коду</button><button class="hb" id="codexCheck">Проверить вход</button><button class="hb" id="codexRetry" hidden>Продолжить очередь</button></div>
@@ -700,8 +698,8 @@ html[data-theme=light] .prog i{filter:brightness(.55) saturate(.7)}
   <form id="f" autocomplete="off"><textarea id="q" rows="1" placeholder="Напиши Джинни…"></textarea><input type="file" id="fileIn" multiple hidden><button type="button" class="fb engine" id="bEngine" aria-haspopup="dialog" title="Нейросеть и модель — выбор в поле ввода">Авто ▾</button><button type="button" class="fb hb" id="bHist" title="Вся переписка: что ты написал и что я ответила">История</button><button type="button" class="fb" id="bFile" title="Приложить файлы, картинки, документы">📎</button><button type="button" class="fb" id="bReference" title="Прикрепить файл по пути без загрузки" aria-label="Прикрепить файл по пути без загрузки">По пути</button><button type="button" class="fb" id="bBig" title="Большое поле">⤢</button><button class="fb send">Отправить</button></form>
   <div class="hint" id="hint"></div>
 </footer>
-<dialog class="phone-dialog" id="refDialog" aria-labelledby="refTitle">
- <div class="phone-head"><h2 id="refTitle">Прикрепить без загрузки</h2><button type="button" class="phone-close" id="refClose" aria-label="Закрыть">×</button></div>
+<dialog class="attachment-dialog" id="refDialog" aria-labelledby="refTitle">
+ <div class="attachment-head"><h2 id="refTitle">Прикрепить без загрузки</h2><button type="button" class="attachment-close" id="refClose" aria-label="Закрыть">×</button></div>
  <p id="refInfo"></p>
  <button type="button" id="refBrowse">Выбрать файл на компьютере</button>
  <p><label for="refPath">Или вставь полный путь к файлу</label><input id="refPath" type="text" placeholder="C:\path\to\file.zip" autocomplete="off" style="display:block;width:100%;box-sizing:border-box;margin-top:8px"></p>
@@ -713,17 +711,8 @@ html[data-theme=light] .prog i{filter:brightness(.55) saturate(.7)}
 <div id="chtec" hidden onclick="if(event.target===this)this.hidden=true"><div class="chtec-okno"><div class="chtec-sh"><span id="chtecPut"></span><div class="chtec-actions"><a id="chtecDownload" class="chtec-download">Скачать</a><button class="lnk" onclick="$('#chtec').hidden=true" title="Закрыть (Esc)" aria-label="Закрыть просмотр">✕</button></div></div><div id="chtecTelo"></div></div></div>
 <script src="/resurs.js"></script>
 <script src="/engines.js"></script><script src="/task-board.js"></script>
-<dialog class="phone-dialog" id="mobileDialog" aria-labelledby="phoneTitle">
-  <div class="phone-head"><h2 id="phoneTitle">Подключить телефон</h2><button class="phone-close" id="closePhone" type="button" aria-label="Закрыть">×</button></div>
-  <p>Наведи камеру телефона на QR-код. Затем нажми «Открыть Джинни» на телефоне.</p>
-  <img class="phone-qr" id="qrImage" alt="QR-код подключения телефона к Джинни" hidden>
-  <p id="status" role="status" aria-live="polite">Готовлю QR-код…</p>
-  <button id="create" type="button">Обновить QR-код</button>
-  <p><a id="apkLink" href="/mobile/app.apk" target="_blank" rel="noopener noreferrer">Скачать приложение для Android</a></p>
-  <details><summary>Подключить без камеры</summary><textarea id="link" readonly aria-label="Одноразовая ссылка подключения"></textarea><button id="copy" type="button">Скопировать ссылку</button></details>
-  <p id="message" role="status"></p>
-</dialog>
-<script src="/mobile-connect.js"></script>
+
+
 <script src="/okno.js"></script>
 <script src="/okno-otzyvy.js"></script>
 

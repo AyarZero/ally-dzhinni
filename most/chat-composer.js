@@ -319,7 +319,7 @@ $('#f').onsubmit=e=>{e.preventDefault();if(rec)rec.stop();if(zap){$('#hint').tex
  if(cur.some(a=>a.state==='ref')){$('#hint').textContent='Укажи расположение большого файла или убери его ячейку. Текст сохранён.';return}
 
  const viewContext=window.getComposerViewContext?.()||null;
- const clientMessageId=viewContext?.view==='proiz'&&typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():undefined;
+ const clientMessageId=undefined;
  const sentSlots=slots.slice(),sent=cur;slots=new Array(MAX_SLOTS).fill(null);activeSlot=4;closeBag();$('#q').value='';renderAtt();grow();bigMode(false);$('#q').focus({preventScroll:true});outgoing++;
  $('#hint').textContent='В очереди отправки: '+outgoing+'. Можно писать дальше.';
  // Snapshot before awaiting uploads/HTTP: later drafts and attachments belong to the next message.
@@ -331,7 +331,7 @@ $('#f').onsubmit=e=>{e.preventDefault();if(rec)rec.stop();if(zap){$('#hint').tex
    const files=sent.filter(a=>!a.reference).map(a=>a.name),references=sent.filter(a=>a.reference).map(a=>a.reference.id);sentAt=Date.now();faza();$('#say').textContent='';attempted=true;
    window.jinnyChatDeliveryStarted?.();
    const r=await post('/say',{text:t,files,...(references.length?{references}:{}),...(clientMessageId?{clientMessageId}:{}),...(viewContext&&viewContext.view&&viewContext.view!=='map'?{viewContext}:{})});if(!r.ok){attempted=false;throw new Error(r.error||'сервер не принял сообщение')}
-   if(viewContext?.view==='proiz')window.notifyProductionSent?.({messageId:r.messageId||'',clientMessageId:clientMessageId||'',text:t,at:r.sentAt||Date.now(),unit:viewContext.production?.unit||''});
+   
    sent.forEach(a=>a.thumb&&URL.revokeObjectURL(a.thumb));outgoing--;
    $('#hint').textContent=outgoing?'В очереди отправки: '+outgoing+'. Можно писать дальше.':'Принято. Новые сообщения передаются в текущий ход, если исполнитель это поддерживает; иначе — в очередь.';
   }catch(error){

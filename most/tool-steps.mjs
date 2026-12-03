@@ -72,6 +72,8 @@ export function toolSteps() {
   const fresh = line => { if (!line || line === last) return null; last = line; return line }
   return function steps(value, executor) {
     const lines = []
+    if (executor === 'codex' && value?.type === 'codex.retry') lines.push(value.capacity
+      ? 'Codex: модель перегружена; жду повтор от сервера' : 'Codex: соединение прервалось; жду повтор от сервера')
     if (executor === 'codex' && value?.type === 'item.started') {
       const item = value.item || {}
       if (item.type === 'command_execution') lines.push(describeCommand(item.command || item.CommandLine || ''))

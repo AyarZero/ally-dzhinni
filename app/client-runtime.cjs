@@ -36,7 +36,7 @@ module.exports = function clientRuntime(here) {
     env[pathKey] = [...new Set(validTools.map(file => path.dirname(file))), env[pathKey]].filter(Boolean).join(path.delimiter)
     Object.assign(env, { ALLY_CLIENT: '1', DZHINNI_REPO: root,
       DZHINNI_PROVIDER: 'direct', DZHINNI_PORT: String(config.port),
-      DZHINNI_ENGINE_DATA: storage, DZHINNI_MOBILE_ENABLED: '0', DZHINNI_CLIENT_BOOT_ID: bridgeId,
+      DZHINNI_ENGINE_DATA: storage, DZHINNI_CLIENT_BOOT_ID: bridgeId,
       ALLY_COMMAND_LOG_DIR: path.join(storage, 'command-output') })
     const feedback = config.feedbackUrl
     if (feedback) {

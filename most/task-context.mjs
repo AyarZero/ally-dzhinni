@@ -144,7 +144,6 @@ export function taskPrompt({ repo, workspace = repo, content, ticket = null, lea
     CHOICE_QUESTION_RULE,
     ...(executor === 'antigravity' ? [ANTIGRAVITY_BG_RULE] : []),
     'При явном запрете владельца на инструменты/изменения выполни запрос без чтения файлов и без помощников.',
-    'Каждую новую готовую APK сразу прикладывай владельцу отдельной строкой «📎 projects/dzhinni/android/vypuski/имя.apk»: карточкой скачивания, а не Markdown- или внешней ссылкой. Перед выдачей скачай тот же выпуск через мобильный шлюз по /mobile/releases/имя.apk и сравни SHA-256 с подписанной сборкой. Для сборки из временной папки проверь, что копия есть и в действующей папке выпусков шлюза. Готовые версии не перезаписывай.',
     FILE_DELIVERY,
     ...(!readOnly ? [fileReadTip(repo)] : []),
     readOnly ? readOnlyNotice(blockedBy)

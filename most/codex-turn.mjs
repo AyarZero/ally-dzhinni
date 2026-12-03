@@ -33,7 +33,7 @@ export function codexTurn({ prompt, cwd, thread, images = [], readOnly = false, 
       else resolve(reply)
     }
     function notification({ method, params = {} }) {
-      if (terminal || params.threadId !== threadId) return
+      if (terminal || (params.threadId !== threadId && !(method === 'error' && !params.threadId))) return
       if (method === 'turn/started') {
         turnId = params.turn.id
         onEvent({ type: 'local.input_ready' })
@@ -69,7 +69,11 @@ export function codexTurn({ prompt, cwd, thread, images = [], readOnly = false, 
           finish()
         } else finish(new Error(turn.error?.message || 'Ход Codex остановлен: ' + turn.status))
       }
-      if (method === 'error' && !params.willRetry) finish(new Error(params.error?.message || 'Ошибка Codex'))
+      if (method === 'error') {
+        if (!params.willRetry) finish(new Error(params.error?.message || 'Ошибка Codex'))
+        else onEvent({ type: 'codex.retry', capacity: /selected model is at capacity/i.test(
+          [params.error?.message, params.error?.additionalDetails].filter(Boolean).join(' ')) })
+      }
     }
     try {
       rpc = rpcFactory({ cwd, env, onNotification: notification, onFailure: error => finish(error) })

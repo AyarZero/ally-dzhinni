@@ -7,7 +7,7 @@ import { basename, extname, join, resolve } from 'node:path'
 
 import { zhelezo } from './zhelezo.mjs'
 import { skachat } from './skachat.mjs'
-import { mobileRoutes } from './mobile-routes.mjs'
+
 
 import { oknoZhizn } from './okno-zhizn.mjs'
 
@@ -228,7 +228,7 @@ const server = http.createServer(async (req, res) => {
     }
 
 
-    if (await mobileRoutes({ req, res, url, HERE, REPO, provider, state, getChat, zhizn, helpers: helperBalances })) return
+    
 
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       // окно не встраивается в чужой сайт: иначе под «ДА» можно подложить чужую кнопку

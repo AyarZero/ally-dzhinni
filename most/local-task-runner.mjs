@@ -400,9 +400,9 @@ export async function runLocalTask({ repo, workspace = repo, storage, core, item
               elapsed_ms: event.elapsed_ms, ...(typeof event.reused === 'boolean' ? { reused: event.reused } : {}) })
             return
           }
-          sawStart = true
-          lastCliEventAt = Date.now()
-          stallMonitor.touch(lastCliEventAt)
+          if (event.type !== 'codex.retry') {
+            sawStart = true; lastCliEventAt = Date.now(); stallMonitor.touch(lastCliEventAt)
+          }
           if (saved.currentTask?.stalled || saved.currentTask?.activity) {
             const nextTask = { ...saved.currentTask }
             delete nextTask.stalled

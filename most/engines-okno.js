@@ -82,7 +82,7 @@
     const selector = document.createElement('div')
     selector.id = 'directEngineControls'
     selector.hidden = true
-    selector.innerHTML = `<hr><div class="controls"><label>Главная нейросеть <select id="executorChoice"><option value="codex">Codex · без автозамены</option><option value="claude">Claude Code · без автозамены</option><option value="deepseek">DeepSeek Harness · без автозамены</option><option value="auto">Авто · по доступности</option></select></label><button class="hb" id="executorApply">Назначить главной</button></div><small id="executorSelection" role="status" aria-live="polite"></small><small>«Авто»: по порядку доступности, без лимитов — следующий, у всех нет — запасной агрегатор (модель ниже). Ручной выбор сохраняется для следующих задач; если выбранная недоступна, очередь ждёт. Разовое назначение: «claude: …», «codex: …», «deepseek: …» или «agy: …».</small><div id="executorModels" hidden></div><small id="engineShift" role="status" aria-live="polite"></small><div class="controls"><button class="hb" id="shiftRelease">Снять чужую смену</button></div><div class="controls"><button class="hb" id="phoneQrOpen">Подключить телефон</button></div><div id="phoneQr" hidden><img id="phoneQrImg" width="220" height="220" alt="QR-код для подключения телефона"><small id="phoneQrText" role="status" aria-live="polite"></small></div>`
+    selector.innerHTML = `<hr><div class="controls"><label>Главная нейросеть <select id="executorChoice"><option value="codex">Codex · без автозамены</option><option value="claude">Claude Code · без автозамены</option><option value="deepseek">DeepSeek Harness · без автозамены</option><option value="auto">Авто · по доступности</option></select></label><button class="hb" id="executorApply">Назначить главной</button></div><small id="executorSelection" role="status" aria-live="polite"></small><small>«Авто»: по порядку доступности, без лимитов — следующий, у всех нет — запасной агрегатор (модель ниже). Ручной выбор сохраняется для следующих задач; если выбранная недоступна, очередь ждёт. Разовое назначение: «claude: …», «codex: …», «deepseek: …» или «agy: …».</small><div id="executorModels" hidden></div><small id="engineShift" role="status" aria-live="polite"></small><div class="controls"><button class="hb" id="shiftRelease">Снять чужую смену</button></div>`
     get('codexBar').append(selector)
     const agyOption=document.createElement('option');agyOption.value='antigravity';agyOption.textContent='Antigravity · без автозамены';get('executorChoice').append(agyOption)
     get('executorApply').onclick = async () => {
@@ -111,17 +111,7 @@
       } catch (error) { showError(error) }
       finally { saving = false; get('shiftRelease').disabled = false }
     }
-    get('phoneQrOpen').onclick = async () => {
-      if (saving) return
-      saving = true; get('phoneQrOpen').disabled = true
-      try {
-        const value = await request('/mobile/qr', {})
-        get('phoneQrImg').src = 'data:image/png;base64,' + value.png
-        get('phoneQr').hidden = false
-        get('phoneQrText').textContent = 'Наведите камеру телефона на код и откройте Джинни. Код действует ' + Math.round((value.expiresIn || 600) / 60) + ' мин. ' + value.link
-      } catch (error) { showError(error) }
-      finally { saving = false; get('phoneQrOpen').disabled = false }
-    }
+    
     const taskControls = document.createElement('div')
     taskControls.innerHTML = '<hr><div id="engineTask"></div><div class="controls"><button class="hb" id="taskAccepted" hidden>Результат устраивает</button><button class="hb" id="taskRework" hidden>Нужна переделка</button><a href="/performance?days=7" target="_blank" rel="noopener">Неделя системы</a></div><small id="taskFeedbackStatus"></small>'
     get('codexBar').append(taskControls)

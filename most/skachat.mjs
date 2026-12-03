@@ -103,49 +103,7 @@ export function bezMd(text, est = () => false) {
 }
 
 /** сборки AllY выдаются карточками, даже если исполнитель написал URL. */
-export function apkKartochkami(text, est = () => false, releaseOrigin = '') {
-  const cards = new Set(), lines = []; let fence = null
-  const target = value => {
-    let name
-    try {
-      let path = value
-      if (/^https?:\/\//i.test(value)) {
-        const url = new URL(value)
-        if (!releaseOrigin || url.origin !== new URL(releaseOrigin).origin) return null
-        path = url.pathname
-      }
-      const match = /^(?:\/mobile\/releases\/|projects\/dzhinni\/android\/vypuski\/)(dzhinni-\d+\.\d+\.\d+\.apk)$/i.exec(path)
-      if (!match) return null
-      name = 'projects/dzhinni/android/vypuski/' + match[1]
-    } catch { return null }
-    return est(name) ? name : null
-  }
-  for (const line of String(text).split('\n')) {
-    if (fence) {
-      if (new RegExp('^ {0,3}' + fence.char + '{' + fence.length + ',}\\s*$').test(line)) fence = null
-      lines.push(line); continue
-    }
-    const opening = /^ {0,3}(`{3,}|~{3,})/.exec(line)
-    if (opening) { fence = { char: opening[1][0], length: opening[1].length }; lines.push(line); continue }
-    if (/^(?: {4}|\t)/.test(line)) { lines.push(line); continue }
-    const card = /^\s*📎\s*(.+\.apk)\s*$/i.exec(line)
-    if (card && target(card[1])) { cards.add(target(card[1])); continue }
-    const direct = target(line.trim())
-    if (direct) { cards.add(direct); continue }
-    const changed = line.split(/(`+[^`]*`+)/g).map((part, i) => i % 2 ? part : part.replace(
-      /\[([^\]\n]*)\]\((https?:\/\/[^\s)]+|\/mobile\/releases\/[^\s)]+|projects\/dzhinni\/android\/vypuski\/[^\s)]+)\)|(https?:\/\/[^\s<>()]+)/g,
-      (whole, label, markdown, bare, offset) => {
-        const value = (markdown || bare).replace(/[.,!;]+$/, ''), path = target(value)
-        if (!path) return whole
-        cards.add(path)
-        const alone = !(part.slice(0, offset) + part.slice(offset + whole.length)).trim()
-        return (label || (alone ? '' : path.split('/').at(-1))) + (markdown ? '' : bare.slice(value.length))
-      })).join('')
-    if (changed.trim()) lines.push(changed)
-    else if (!line.trim()) lines.push(line)
-  }
-  return [...lines, ...Array.from(cards, path => '📎 ' + path)].join('\n')
-}
+export function apkKartochkami(text){return String(text)}
 
 /**
  * локальные Markdown-ссылки [имя](file:///...) не открываются на телефоне и выглядят как мусор.

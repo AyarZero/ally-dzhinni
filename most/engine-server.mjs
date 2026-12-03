@@ -12,7 +12,7 @@ process.env.DZHINNI_PROVIDER = engine
 process.env.DZHINNI_PORT ||= '8798'
 process.env.DZHINNI_ENGINE_DATA = storage
 for (const [name, relative] of Object.entries({ HISTORY: 'chat.jsonl', HOD: 'hod', PANELI: 'panels.json', VOPROSY: 'questions.json',
-  DOKI: 'documents.json', FILES: 'files', SNIMKI: 'snapshots', ZNAYU: 'known.json', DNEVNIK: 'diary', VIDZHETY: 'widgets', PROCESSY: 'processes' })) {
+  DOKI: 'documents.json', FILES: 'files', SNIMKI: 'snapshots', ZNAYU: 'known.json', VIDZHETY: 'widgets', PROCESSY: 'processes' })) {
   process.env[`DZHINNI_${name}`] ||= join(storage, relative)
 }
 // Reuse the already running locator during a bridge restart; never start a second owner.

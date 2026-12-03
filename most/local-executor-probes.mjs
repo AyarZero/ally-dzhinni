@@ -10,7 +10,7 @@ import { claudeQuota, claudeQuotaFile, readClaudeQuota } from './claude-quota.mj
 import { DSH_MODEL, dshCredentials, dshInstall } from './dsh-turn.mjs'
 import { profileModel } from './dsh-model.mjs'
 import { antigravityCommand, antigravityNetwork, antigravityStatus } from './antigravity-cli.mjs'
-import { sharedMobileProxy } from './mobile-proxy-link.mjs'
+
 
 // A stray ANTHROPIC_BASE_URL (or custom headers) would send a "subscription" turn to someone else's address;
 // the DeepSeek Harness plugin strips them too. Tokenator sets its own address after this, on purpose.
@@ -132,7 +132,7 @@ export async function antigravityProxyReady({ env = process.env, clock = Date.no
   if (await reach(host, port)) return { ok: true }
   if (host === '127.0.0.1' && port === 18118 && clock() - agyProxyAttemptAt >= AGY_PROXY_RETRY_MS) {
     agyProxyAttemptAt = clock()
-    try { await (restore || sharedMobileProxy())() } catch {}
+    try { if (restore) await restore() } catch {}
     if (await reach(host, port)) return { ok: true }
   }
   return { ok: false, reason: 'agy_proxy_unavailable' }

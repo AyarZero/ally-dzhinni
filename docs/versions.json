@@ -1,8 +1,173 @@
 {
-  "current": "0.1.5",
+  "current": "0.1.6",
   "birthday": "2026-11-23",
   "license": "MIT",
   "releases": [
+    {
+      "version": "v0.1.6",
+      "date": "2026-12-03",
+      "status": "released",
+      "ru": {
+        "title": "AllY · Джинни v0.1.6",
+        "summary": "Остановка по квоте и видимое ожидание Codex.",
+        "added": [
+          "Antigravity завершает процесс при подтверждённой ошибке исчерпания квоты.",
+          "Codex показывает ожидание повтора при перегрузке модели, сохраняя статус доставки.",
+          "Из публичного пакета удалены мобильное подключение и остатки неподготовленных разделов.",
+          "Обновлены Electron и cross-spawn с исправлениями безопасности."
+        ]
+      },
+      "en": {
+        "title": "AllY v0.1.6",
+        "summary": "Quota stops and visible Codex retry status.",
+        "added": [
+          "Antigravity terminates its process on a confirmed quota exhaustion error.",
+          "Codex shows retry waiting during model overload while preserving delivery status.",
+          "Removed phone connectivity and remnants of unreleased sections from the public package.",
+          "Updated Electron and cross-spawn with security fixes."
+        ]
+      },
+      "zh-CN": {
+        "title": "AllY v0.1.6",
+        "summary": "配额耗尽时停止，并显示 Codex 重试等待状态。",
+        "added": [
+          "Antigravity 收到确认的配额耗尽错误后会终止进程。",
+          "模型过载时，Codex 显示重试等待状态并保留消息交付状态。",
+          "公开安装包已移除手机连接及未发布功能的残留代码。",
+          "更新 Electron 和 cross-spawn，包含安全修复。"
+        ]
+      },
+      "uk": {
+        "title": "AllY v0.1.6",
+        "summary": "Зупинка за квотою та видиме очікування Codex.",
+        "added": [
+          "Antigravity завершує процес після підтвердженої помилки вичерпання квоти.",
+          "Codex показує очікування повтору під час перевантаження моделі, зберігаючи статус доставки.",
+          "З публічного пакета видалено підключення телефона та залишки неготових розділів.",
+          "Оновлено Electron і cross-spawn з виправленнями безпеки."
+        ]
+      },
+      "vi": {
+        "title": "AllY v0.1.6",
+        "summary": "Dừng khi hết hạn mức và hiển thị trạng thái chờ của Codex.",
+        "added": [
+          "Antigravity kết thúc tiến trình khi xác nhận lỗi hết hạn mức.",
+          "Codex hiển thị trạng thái chờ thử lại khi mô hình quá tải và giữ nguyên trạng thái gửi.",
+          "Đã loại bỏ kết nối điện thoại và mã còn sót của các mục chưa phát hành khỏi gói công khai.",
+          "Cập nhật Electron và cross-spawn với các bản vá bảo mật."
+        ]
+      },
+      "hi": {
+        "title": "AllY v0.1.6",
+        "summary": "कोटा समाप्त होने पर रोक और Codex की स्पष्ट प्रतीक्षा स्थिति।",
+        "added": [
+          "कोटा समाप्त होने की पुष्टि पर Antigravity अपनी प्रक्रिया बंद करता है।",
+          "मॉडल पर अधिक भार होने पर Codex पुनः प्रयास की प्रतीक्षा दिखाता है और वितरण स्थिति सुरक्षित रखता है।",
+          "सार्वजनिक पैकेज से फोन कनेक्शन और अधूरे अनुभागों के अवशेष हटाए गए।",
+          "सुरक्षा सुधारों के साथ Electron और cross-spawn अपडेट किए गए।"
+        ]
+      },
+      "ja": {
+        "title": "AllY v0.1.6",
+        "summary": "クォータ超過時の停止と Codex の再試行待ち表示。",
+        "added": [
+          "Antigravity はクォータ超過エラーが確認されるとプロセスを終了します。",
+          "モデルが過負荷のとき、Codex は配信状態を保ったまま再試行待ちを表示します。",
+          "公開パッケージから電話接続と未公開機能の残りを削除しました。",
+          "セキュリティ修正を含む Electron と cross-spawn に更新しました。"
+        ]
+      },
+      "de": {
+        "title": "AllY v0.1.6",
+        "summary": "Stopp bei erschöpftem Kontingent und sichtbarer Codex-Wartestatus.",
+        "added": [
+          "Antigravity beendet den Prozess bei einem bestätigten Kontingentfehler.",
+          "Codex zeigt bei Modellüberlastung das Warten auf einen neuen Versuch und behält den Zustellstatus bei.",
+          "Telefonanbindung und Reste unveröffentlichter Bereiche aus dem öffentlichen Paket entfernt.",
+          "Electron und cross-spawn mit Sicherheitskorrekturen aktualisiert."
+        ]
+      },
+      "fr": {
+        "title": "AllY v0.1.6",
+        "summary": "Arrêt sur quota épuisé et attente Codex visible.",
+        "added": [
+          "Antigravity termine son processus après une erreur confirmée de quota épuisé.",
+          "Codex affiche l’attente d’une nouvelle tentative en cas de surcharge du modèle et conserve l’état de livraison.",
+          "La connexion téléphonique et les restes de sections non publiées ont été retirés du paquet public.",
+          "Electron et cross-spawn mis à jour avec des correctifs de sécurité."
+        ]
+      },
+      "he": {
+        "title": "AllY v0.1.6",
+        "summary": "עצירה בסיום המכסה והצגת המתנה ב-Codex.",
+        "added": [
+          "Antigravity מסיים את התהליך לאחר שגיאה מאומתת של מיצוי המכסה.",
+          "Codex מציג המתנה לניסיון חוזר בעומס על המודל ושומר על מצב המסירה.",
+          "חיבור הטלפון ושרידי אזורים שלא פורסמו הוסרו מהחבילה הציבורית.",
+          "Electron ו-cross-spawn עודכנו עם תיקוני אבטחה."
+        ]
+      },
+      "ar": {
+        "title": "AllY v0.1.6",
+        "summary": "إيقاف عند نفاد الحصة وإظهار انتظار Codex.",
+        "added": [
+          "ينهي Antigravity العملية عند تأكيد خطأ نفاد الحصة.",
+          "يعرض Codex انتظار إعادة المحاولة عند ازدحام النموذج مع الحفاظ على حالة التسليم.",
+          "أزيل اتصال الهاتف وبقايا الأقسام غير المنشورة من الحزمة العامة.",
+          "تحديث Electron وcross-spawn مع إصلاحات أمنية."
+        ]
+      },
+      "es": {
+        "title": "AllY v0.1.6",
+        "summary": "Parada al agotar la cuota y espera visible en Codex.",
+        "added": [
+          "Antigravity termina el proceso ante un error confirmado de cuota agotada.",
+          "Codex muestra la espera de reintento cuando el modelo está sobrecargado y conserva el estado de entrega.",
+          "Se eliminaron la conexión al teléfono y los restos de secciones no publicadas del paquete público.",
+          "Electron y cross-spawn actualizados con correcciones de seguridad."
+        ]
+      },
+      "pt-BR": {
+        "title": "AllY v0.1.6",
+        "summary": "Parada ao esgotar a cota e espera visível no Codex.",
+        "added": [
+          "Antigravity encerra o processo após um erro confirmado de cota esgotada.",
+          "Codex mostra a espera por nova tentativa quando o modelo está sobrecarregado e preserva o estado de entrega.",
+          "A conexão com telefone e os restos de seções não publicadas foram removidos do pacote público.",
+          "Electron e cross-spawn atualizados com correções de segurança."
+        ]
+      },
+      "ko": {
+        "title": "AllY v0.1.6",
+        "summary": "할당량 소진 시 중지 및 Codex 재시도 대기 표시.",
+        "added": [
+          "Antigravity는 확인된 할당량 소진 오류가 발생하면 프로세스를 종료합니다.",
+          "모델 과부하 시 Codex가 전달 상태를 유지하며 재시도 대기를 표시합니다.",
+          "공개 패키지에서 휴대전화 연결 및 미공개 기능의 잔여 코드를 제거했습니다.",
+          "보안 수정이 포함된 Electron 및 cross-spawn으로 업데이트했습니다."
+        ]
+      },
+      "tr": {
+        "title": "AllY v0.1.6",
+        "summary": "Kota bitince durdurma ve görünür Codex bekleme durumu.",
+        "added": [
+          "Antigravity, kota tükenmesi doğrulandığında işlemi sonlandırır.",
+          "Codex, model aşırı yük altındayken teslim durumunu koruyarak yeniden deneme bekleyişini gösterir.",
+          "Telefon bağlantısı ve yayımlanmamış bölümlerin kalıntıları herkese açık paketten kaldırıldı.",
+          "Electron ve cross-spawn güvenlik düzeltmeleriyle güncellendi."
+        ]
+      },
+      "id": {
+        "title": "AllY v0.1.6",
+        "summary": "Berhenti saat kuota habis dan status tunggu Codex yang terlihat.",
+        "added": [
+          "Antigravity mengakhiri proses saat kesalahan kuota habis terkonfirmasi.",
+          "Codex menampilkan penantian percobaan ulang saat model kelebihan beban dan mempertahankan status pengiriman.",
+          "Koneksi telepon dan sisa bagian yang belum dirilis dihapus dari paket publik.",
+          "Electron dan cross-spawn diperbarui dengan perbaikan keamanan."
+        ]
+      }
+    },
     {
       "version": "v0.1.5",
       "date": "2026-12-03",

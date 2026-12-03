@@ -1,9 +1,9 @@
-// Interactive 4-step Quick-Start wizard: AI networks, project folders, plugins preview, and devices.
+// Desktop Quick-Start wizard: AI networks and project folders.
 (() => {
   if (typeof document === 'undefined' || !document.createElement) return;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const DONE_KEY = 'ally-onboarding-v1-done', STATE_KEY = 'ally-onboarding-v2-state', WIDE_KEY = 'ally-onboarding-wide-v1';
-  const STEPS = [{ id: 1, title: 'Нейросеть' }, { id: 2, title: 'Проекты' }, { id: 3, title: 'Плагины' }, { id: 4, title: 'Устройства' }];
+  const STEPS = [{ id: 1, title: 'Нейросеть' }, { id: 2, title: 'Проекты' }];
   const NET_ICONS = { codex: 'Cx', claude: 'Cl', antigravity: 'Ag', deepseek: 'Ds', qoder: 'Qd', aggregator: 'API' };
 
   const getData = () => (typeof window !== 'undefined' && window.ALLY_ONBOARDING_DATA) || { WIDGETS: [], NETWORKS: [], PLUGINS_PREVIEW: [] };
@@ -16,9 +16,9 @@
       if (raw && typeof raw === 'object') {
         const s = Number(raw.step);
         return {
-          step: s >= 1 && s <= 4 ? s : 1,
-          completed: Array.isArray(raw.completed) ? [...new Set(raw.completed.filter(n => n >= 1 && n <= 4))] : [],
-          skipped: Array.isArray(raw.skipped) ? [...new Set(raw.skipped.filter(n => n >= 1 && n <= 4))] : [],
+          step: s >= 1 && s <= STEPS.length ? s : 1,
+          completed: Array.isArray(raw.completed) ? [...new Set(raw.completed.filter(n => n >= 1 && n <= STEPS.length))] : [],
+          skipped: Array.isArray(raw.skipped) ? [...new Set(raw.skipped.filter(n => n >= 1 && n <= STEPS.length))] : [],
           done: raw.done || null
         };
       }
@@ -344,34 +344,9 @@
     body.querySelectorAll('[data-ws-pick]').forEach(b => b.onclick = () => void runWorkspaceAction({ action: 'set', path: b.dataset.wsPick }));
   }
 
-  function renderStep3(body) {
-    const { PLUGINS_PREVIEW = [] } = getData();
-    body.innerHTML = `
-      <div class="ob-hero"><h3>Плагины и возможности</h3><p>Здесь появятся дополнительные расширения AllY. Базовые инструменты уже встроены и готовы сразу после запуска.</p></div>
-      <div class="ob-plugins">${PLUGINS_PREVIEW.map(pl => `<section class="ob-wcard">
-        <h4><span>${esc(pl.icon)} ${esc(pl.title)}</span><span class="ob-badge ${pl.badge === 'встроено' ? 'ok' : 'off'}">${esc(pl.badge)}</span></h4>
-        <p>${esc(pl.text)}</p></section>`).join('')}</div>
-      <p class="ob-hint">Каталог устанавливаемых плагинов появится позже — сейчас этот шаг можно пропустить без потери настроек.</p>`;
-  }
+  
 
-  function renderStep4(body) {
-    body.innerHTML = `
-      <div class="ob-hero"><h3>Устройства и телефон</h3><p>Подключи телефон по защищённому QR-коду, чтобы ставить задачи, видеть прогресс и лимиты с экрана смартфона.</p></div>
-      <div class="ob-card-box">
-        <div class="ob-row" style="padding:0;border:0">
-          <div class="ob-ico">📱</div>
-          <div class="ob-info"><strong>Мобильный доступ AllY</strong><small>Откроется одноразовый QR-код и ссылка для телефона.</small></div>
-          <button type="button" class="ob-btn primary" id="obPhoneConnect">Подключить телефон</button>
-        </div>
-      </div>
-      <p class="ob-hint">Подключить телефон можно и позже кнопкой 📱 в верхней шапке окна.</p>`;
-    const phoneBtn = body.querySelector('#obPhoneConnect');
-    if (phoneBtn) phoneBtn.onclick = () => {
-      markStep(4, 'completed'); wizard.done = 'phone'; saveWizardState(); dialog.close();
-      const bPhone = document.getElementById('bPhone');
-      if (bPhone) bPhone.click(); else window.open?.('/mobile', '_blank', 'noopener');
-    };
-  }
+  
 
   function renderDialog() {
     if (!dialog) return;
@@ -385,13 +360,11 @@
     const body = dialog.querySelector('#obBody'); if (!body) return;
     if (step === 1) renderStep1(body);
     else if (step === 2) renderStep2(body);
-    else if (step === 3) renderStep3(body);
-    else renderStep4(body);
     const prev = dialog.querySelector('#obPrev'), next = dialog.querySelector('#obNext'), finish = dialog.querySelector('#obFinish'), skip = dialog.querySelector('#obSkip');
     if (prev) prev.hidden = step === 1;
-    if (next) { next.hidden = step === 4; next.textContent = `Далее · ${STEPS[step]?.title || ''} →`; }
-    if (skip) skip.hidden = step === 4;
-    if (finish) finish.hidden = step !== 4;
+    if (next) { next.hidden = step === STEPS.length; next.textContent = `Далее · ${STEPS[step]?.title || ''} →`; }
+    if (skip) skip.hidden = step === STEPS.length;
+    if (finish) finish.hidden = step !== STEPS.length;
   }
 
   async function refreshAllConnections() {
@@ -447,11 +420,11 @@
       dialog.querySelector('#obExpand').onclick = () => { wideMode = !wideMode; setStore(WIDE_KEY, wideMode ? '1' : '0'); applyWide(); };
       dialog.querySelector('#obClose').onclick = () => dialog.close();
       dialog.querySelector('#obLater').onclick = () => { markStep(step, 'skipped'); wizard.done = 'later'; saveWizardState(); dialog.close(); };
-      dialog.querySelector('#obSkip').onclick = () => { markStep(step, 'skipped'); if (step < 4) { step++; saveWizardState(); renderDialog(); } };
+      dialog.querySelector('#obSkip').onclick = () => { markStep(step, 'skipped'); if (step < STEPS.length) { step++; saveWizardState(); renderDialog(); } };
       dialog.querySelector('#obPrev').onclick = () => { if (step > 1) { step--; saveWizardState(); renderDialog(); } };
-      dialog.querySelector('#obNext').onclick = () => { markStep(step, 'completed'); if (step < 4) { step++; saveWizardState(); renderDialog(); } };
+      dialog.querySelector('#obNext').onclick = () => { markStep(step, 'completed'); if (step < STEPS.length) { step++; saveWizardState(); renderDialog(); } };
       dialog.querySelector('#obFinish').onclick = () => {
-        markStep(4, 'completed'); wizard.done = 'chat'; saveWizardState(); dialog.close();
+        markStep(STEPS.length, 'completed'); wizard.done = 'chat'; saveWizardState(); dialog.close();
         const input = document.getElementById('q') || document.getElementById('msg');
         if (input && !input.value.trim()) { input.value = 'Привет! Коротко расскажи, чем можешь помочь в AllY.'; input.dispatchEvent(new Event('input', { bubbles: true })); }
         input?.focus();

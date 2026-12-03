@@ -32,7 +32,10 @@ export function antigravityPool({ start = spawn } = {}) {
       } catch {}
       entry.listener?.line(line)
     })
-    child.stderr.on('data', data => { entry.stderr = (entry.stderr + data.toString()).slice(-8000) })
+    child.stderr.on('data', data => {
+      entry.stderr = (entry.stderr + data.toString()).slice(-8000)
+      entry.listener?.stderr?.(data)
+    })
     child.stdin.on('error', error => { entry.listener?.error(error); drop(entry) })
     child.once('error', error => { entries.delete(entry); entry.listener?.error(error) })
     child.once('close', code => { entries.delete(entry); entry.listener?.close(code) })

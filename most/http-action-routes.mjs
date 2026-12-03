@@ -1,9 +1,10 @@
+import { publicCodexAccounts } from './codex-account-view.mjs'
 // Action POST routes extracted from http-routes.mjs for modularity.
 import { mkdir, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 
 
-import { mobileCodexAccounts } from './mobile-routes.mjs'
+
 
 import { engineLogin, engineLoginStatus } from './engine-login.mjs'
 import { validateFeedbackFile, validateFeedbackFiles, safeFeedbackName } from './otzyvy-files.mjs'
@@ -195,7 +196,7 @@ export async function handleActionPost(ctx) {
           const payload = { action: data.codexAction, id: data.id }
           if (selectingModel) payload.executorSettings = data.executorSettings
           const result = await provider.codexAccountAction(payload)
-          json(res, 200, { ok: result?.ok === true, mode: result?.provider?.selection?.mode, codexAccounts: mobileCodexAccounts(result?.provider?.codexAccounts) })
+          json(res, 200, { ok: result?.ok === true, mode: result?.provider?.selection?.mode, codexAccounts: publicCodexAccounts(result?.provider?.codexAccounts) })
         } catch (error) { json(res, 400, { ok: false, error: error.message }) }
         return true
       }
@@ -207,7 +208,7 @@ export async function handleActionPost(ctx) {
         }
         try {
           const result = await provider.codexAccountAction({ action: 'rename', id: data.id, nick: data.nick })
-          json(res, 200, { ok: result?.ok !== false, codexAccounts: mobileCodexAccounts(result?.provider?.codexAccounts) })
+          json(res, 200, { ok: result?.ok !== false, codexAccounts: publicCodexAccounts(result?.provider?.codexAccounts) })
         } catch (error) { json(res, 400, { ok: false, error: error.message }) }
         return true
       }
@@ -220,7 +221,7 @@ export async function handleActionPost(ctx) {
       }
       try {
         const result = await provider.codexAccountAction({ action: 'reset-limits', id: data.id, creditId: data.creditId, confirmed: true })
-        json(res, 200, { ok: result?.ok !== false, outcome: result?.outcome ?? null, codexAccounts: mobileCodexAccounts(result?.provider?.codexAccounts) })
+        json(res, 200, { ok: result?.ok !== false, outcome: result?.outcome ?? null, codexAccounts: publicCodexAccounts(result?.provider?.codexAccounts) })
       } catch (error) {
         json(res, 400, { ok: false, error: error.message })
       }

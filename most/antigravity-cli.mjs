@@ -454,22 +454,27 @@ export async function antigravityTurn({ prompt, cwd, thread = null, images = [],
       if (settled) return
       settled = true; clearTimeout(timer); clearTimeout(closeGuard); clearTimeout(drainTimer); drainTimer = null
       transcriptWatcher?.stop()
-      if (acquired) {
-        if (error) {
-          const rejectAfterClose = () => {
-            clearTimeout(closeGuard)
-            const detail = stderrFailure()
-            if (detail) error.antigravity = { ...detail, failure: antigravityFailure(detail) }
-            reject(error)
-          }
-          if (child.exitCode != null || child.signalCode != null) { pool.drop(acquired.entry); rejectAfterClose(); return }
-          child.once('close', rejectAfterClose)
-          closeGuard = setTimeout(() => { child.removeListener('close', rejectAfterClose); rejectAfterClose() }, 15000)
-          closeGuard.unref?.()
-          pool.drop(acquired.entry)
-          return
-        } else pool.release(acquired.entry, conversationId)
+      if (error && child) {
+        const rejectAfterClose = () => {
+          clearTimeout(closeGuard)
+          const detail = stderrFailure()
+          if (detail) error.antigravity = { ...detail, failure: antigravityFailure(detail) }
+          reject(error)
+        }
+        if (child.exitCode != null || child.signalCode != null) { if (acquired) pool.drop(acquired.entry); rejectAfterClose(); return }
+        child.once('close', rejectAfterClose)
+        closeGuard = setTimeout(() => {
+          child.removeListener('close', rejectAfterClose)
+          error.stopUnconfirmed = true
+          error.message += '; остановка процесса не подтверждена'
+          rejectAfterClose()
+        }, 15000)
+        closeGuard.unref?.()
+        if (acquired) pool.drop(acquired.entry)
+        else try { child.kill() } catch {}
+        return
       }
+      if (acquired) pool.release(acquired.entry, conversationId)
       if (error) reject(error)
       else resolve(text)
     }
@@ -599,12 +604,23 @@ export async function antigravityTurn({ prompt, cwd, thread = null, images = [],
       }
     }
     if (!acquired) createInterface({ input: child.stdout }).on('line', line)
-    if (!acquired) child.stderr.on('data', chunk => {
+    const onStderr = chunk => {
+      if (settled) return
       stderr = (stderr + chunk.toString()).slice(-8000)
-      for (const line of stderr.split('\n')) if (line.startsWith('AGY_ERROR: ')) {
-        try { terminalError = JSON.parse(line.slice(11)) } catch {}
+      for (const line of stderr.split('\n')) {
+        let detail = null
+        if (line.startsWith('AGY_ERROR: ')) {
+          try { detail = JSON.parse(line.slice(11)) } catch {}
+        } else if (/^E\d{4}\s/.test(line) && /transport error \(ResourceExhausted, HTTP 429\)/.test(line)) {
+          detail = { status: 'RESOURCE_EXHAUSTED', error_code: 429, short_error: line.slice(-1500) }
+        }
+        if (!detail || antigravityFailure(detail).kind === 'transport_unknown') continue
+        terminalError = detail
+        finish(fail('Antigravity: ' + (detail.short_error || detail.status), detail))
+        return
       }
-    })
+    }
+    if (!acquired) child.stderr.on('data', onStderr)
     const onError = error => finish(fail('Antigravity: ' + error.message))
     const onClose = code => {
       stderrFailure()
@@ -616,7 +632,9 @@ export async function antigravityTurn({ prompt, cwd, thread = null, images = [],
       finish(null, finalText)
     }
     if (acquired) {
-      acquired.entry.listener = { line, error: onError, close: onClose }
+      acquired.entry.listener = { line, error: onError, close: onClose, stderr: onStderr }
+      if (acquired.entry.stderr) onStderr(acquired.entry.stderr)
+      if (settled) return
       conversationId = acquired.entry.session || conversationId
       if (conversationId) {
         transcriptWatcher?.setSession(conversationId)
@@ -636,7 +654,6 @@ export async function antigravityTurn({ prompt, cwd, thread = null, images = [],
     transcriptWatcher?.start()
     if (timeout) timer = setTimeout(() => {
       finish(fail('Antigravity: время ожидания истекло; исход требует сверки'))
-      if (!acquired) try { child.kill() } catch {}
     }, timeout)
   })
 }
