@@ -78,7 +78,7 @@ export function mobileState({ provider, state, getChat, zhizn, context, balance 
       stalled: p.task.stalled ? { since: Number(p.task.stalled.since) || null, seconds: Number(p.task.stalled.seconds) || 0,
         summary: String(p.task.stalled.summary || '').slice(0, 180) } : null,
       steps: (Array.isArray(state?.hod) ? state.hod : [])
-        .filter(h => h && !h.konec && h.text && (!taskStartedAt || Number(h.at) >= taskStartedAt)).slice(-40)
+        .filter(h => h && !h.konec && h.text && (!taskStartedAt || Number(h.at) >= taskStartedAt)).slice(-250)
         .map(h => ({ text: String(h.text).slice(0, 120), at: Number(h.at) || null })),
       // The answer being written right now (claude-draft.mjs): only while the turn runs.
       draft: (() => {

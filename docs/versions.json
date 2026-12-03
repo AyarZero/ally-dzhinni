@@ -1,8 +1,221 @@
 {
-  "current": "0.1.4",
+  "current": "0.1.5",
   "birthday": "2026-11-23",
   "license": "MIT",
   "releases": [
+    {
+      "version": "v0.1.5",
+      "date": "2026-12-03",
+      "status": "released",
+      "ru": {
+        "title": "AllY · Джинни v0.1.5",
+        "summary": "Точные статусы завершённых ходов, прокручиваемый «Ход работы» на 250 шагов и стабильный фоновый запуск клиента.",
+        "added": [
+          "Исправлены ложные статусы «неопределённо» после успешных ходов Antigravity и Codex: предпросмотровые записи исключены из ожидания, уточнена обработка команд и выхода из режима плана, пробрасывается текст ошибок и очищаются безопасные перенаправления.",
+          "«Ход работы» в окне и мобильной ленте расширен до 250 шагов с плавной прокруткой, сохранением позиции при обновлении, схлопыванием повторяющихся строк и выделением строк помощников.",
+          "Обновлён учёт принципов и нестандартных типов в локальной проверке уроков и добавлен безопасный метод готовности в клиентскую заглушку голосового ввода."
+        ],
+        "knownLimits": [
+          "Для нейросетей нужен интернет. Голосовой ввод отключён в стандартном пакете Windows."
+        ],
+        "nextFocus": "Проверка установки и обновлений на чистой Windows и развитие инструментов для работы с контентом."
+      },
+      "en": {
+        "title": "AllY · Genie v0.1.5",
+        "summary": "Accurate completed turn statuses, a 250-step scrollable Work Progress feed, and reliable background client startup.",
+        "added": [
+          "Fixed false uncertain statuses after successful Antigravity and Codex turns: preview entries are excluded from pending tracking, command and plan-mode handling is refined, error messages pass through, and safe redirects are cleaned.",
+          "Expanded Work Progress in the desktop window and mobile feed to 250 steps with smooth scrolling, preserved scroll position on refresh, collapsed consecutive duplicates, and highlighted helper rows.",
+          "Updated counting of principles and non-standard types in local lesson hygiene checks and added a safe readiness stub to the client voice module."
+        ],
+        "knownLimits": [
+          "AI connections need internet. Voice input is disabled in the standard Windows package."
+        ],
+        "nextFocus": "Verify installation and updates on clean Windows and expand tools for content creation."
+      },
+      "zh-CN": {
+        "title": "AllY v0.1.5",
+        "summary": "准确显示已完成轮次的状态，可滚动查看 250 步工作进度，客户端后台启动更稳定。",
+        "added": [
+          "修复 Antigravity 和 Codex 成功完成轮次后仍显示“状态不确定”的问题：预览记录不再计入待处理项，改进命令处理和退出计划模式的逻辑，传递错误信息，并清理安全重定向。",
+          "桌面窗口和移动端的“工作进度”扩展至 250 步，支持平滑滚动、刷新时保留滚动位置、合并连续重复行，并突出显示助手的记录。",
+          "本地经验记录检查现已改进原则和非标准类型的统计，并为客户端语音模块的占位实现添加了安全的就绪检查方法。"
+        ],
+        "knownLimits": [
+          "连接 AI 需要互联网。标准 Windows 安装包已禁用语音输入。"
+        ],
+        "nextFocus": "在全新 Windows 环境中验证安装和更新，并完善内容创作工具。"
+      },
+      "uk": {
+        "title": "AllY v0.1.5",
+        "summary": "Точні статуси завершених ходів, прокручуваний «Хід роботи» на 250 кроків і стабільний фоновий запуск клієнта.",
+        "added": [
+          "Виправлено хибні статуси «невизначено» після успішних ходів Antigravity і Codex: записи попереднього перегляду більше не враховуються серед очікуваних, уточнено обробку команд і виходу з режиму планування, передається текст помилок та очищуються безпечні перенаправлення.",
+          "«Хід роботи» у вікні та мобільній стрічці розширено до 250 кроків із плавним прокручуванням, збереженням позиції під час оновлення, згортанням послідовних повторів і виділенням рядків помічників.",
+          "Оновлено підрахунок принципів і нестандартних типів у локальній перевірці уроків та додано безпечний метод перевірки готовності до клієнтської заглушки голосового вводу."
+        ],
+        "knownLimits": [
+          "Для підключення до ШІ потрібен інтернет. Голосовий ввід вимкнено у стандартному пакеті Windows."
+        ],
+        "nextFocus": "Перевірка встановлення й оновлень на чистій Windows та розвиток інструментів для роботи з контентом."
+      },
+      "vi": {
+        "title": "AllY v0.1.5",
+        "summary": "Trạng thái chính xác cho các lượt đã hoàn tất, bảng Tiến độ công việc cuộn được với 250 bước và khởi động ứng dụng nền ổn định.",
+        "added": [
+          "Đã sửa trạng thái “không xác định” xuất hiện nhầm sau các lượt Antigravity và Codex thành công: bỏ bản ghi xem trước khỏi danh sách chờ, cải thiện xử lý lệnh và thoát chế độ lập kế hoạch, chuyển tiếp thông báo lỗi và dọn các chuyển hướng an toàn.",
+          "Mở rộng Tiến độ công việc trong cửa sổ máy tính và bảng tin di động lên 250 bước, với cuộn mượt, giữ vị trí khi làm mới, gộp các dòng trùng liên tiếp và làm nổi bật dòng của trợ lý.",
+          "Cập nhật cách đếm nguyên tắc và các loại không chuẩn khi kiểm tra bài học cục bộ, đồng thời thêm phương thức kiểm tra sẵn sàng an toàn cho mô-đun nhập giọng nói thay thế của ứng dụng."
+        ],
+        "knownLimits": [
+          "Kết nối AI cần có internet. Nhập bằng giọng nói bị tắt trong gói Windows tiêu chuẩn."
+        ],
+        "nextFocus": "Kiểm tra cài đặt và cập nhật trên Windows mới cài, đồng thời mở rộng công cụ sáng tạo nội dung."
+      },
+      "hi": {
+        "title": "AllY v0.1.5",
+        "summary": "पूरे हो चुके टर्न की सही स्थिति, 250 चरणों वाली स्क्रॉल करने योग्य कार्य प्रगति फ़ीड और बैकग्राउंड में क्लाइंट का भरोसेमंद स्टार्टअप।",
+        "added": [
+          "Antigravity और Codex के सफल टर्न के बाद गलत “अनिश्चित” स्थिति दिखने की समस्या ठीक की गई: पूर्वावलोकन रिकॉर्ड अब लंबित सूची में नहीं गिने जाते, कमांड और योजना मोड से बाहर निकलने की प्रक्रिया सुधारी गई, त्रुटि संदेश आगे भेजे जाते हैं और सुरक्षित रीडायरेक्ट साफ़ किए जाते हैं।",
+          "डेस्कटॉप विंडो और मोबाइल फ़ीड में कार्य प्रगति अब 250 चरण दिखाती है। स्क्रॉलिंग सहज है, रीफ़्रेश पर स्क्रॉल की जगह बनी रहती है, लगातार दोहराई गई पंक्तियाँ समेटी जाती हैं और सहायक की पंक्तियाँ उभारी जाती हैं।",
+          "स्थानीय सीख की जाँच में सिद्धांतों और गैर-मानक प्रकारों की गिनती सुधारी गई और क्लाइंट के वॉइस इनपुट स्टब में तैयार होने की जाँच का सुरक्षित तरीका जोड़ा गया।"
+        ],
+        "knownLimits": [
+          "AI से जुड़ने के लिए इंटरनेट चाहिए। मानक Windows पैकेज में वॉइस इनपुट बंद है।"
+        ],
+        "nextFocus": "नई Windows स्थापना पर इंस्टॉलेशन और अपडेट जाँचना तथा सामग्री बनाने के टूल बढ़ाना।"
+      },
+      "ja": {
+        "title": "AllY v0.1.5",
+        "summary": "完了したターンの状態を正確に表示。作業の進捗は250ステップまでスクロールでき、クライアントのバックグラウンド起動も安定しました。",
+        "added": [
+          "AntigravityとCodexのターンが成功した後に誤って「不明」と表示される問題を修正しました。プレビューの記録を待機対象から除外し、コマンド処理と計画モードの終了処理を改善。エラーメッセージを引き継ぎ、安全なリダイレクトを整理します。",
+          "デスクトップ画面とモバイルフィードの「作業の進捗」を250ステップに拡張しました。滑らかなスクロール、更新時のスクロール位置の保持、連続する重複行の折りたたみ、補助エージェントの行の強調表示に対応しました。",
+          "ローカルの学習記録チェックで原則と非標準タイプの集計を更新し、クライアントの音声入力スタブに安全な準備状態の確認メソッドを追加しました。"
+        ],
+        "knownLimits": [
+          "AIへの接続にはインターネットが必要です。標準のWindowsパッケージでは音声入力は無効です。"
+        ],
+        "nextFocus": "クリーンなWindows環境でインストールと更新を検証し、コンテンツ制作ツールを充実させます。"
+      },
+      "de": {
+        "title": "AllY v0.1.5",
+        "summary": "Korrekte Statusanzeigen für abgeschlossene Durchläufe, ein scrollbarer Arbeitsverlauf mit 250 Schritten und ein zuverlässiger Clientstart im Hintergrund.",
+        "added": [
+          "Fälschliche Statusanzeigen „unklar“ nach erfolgreichen Antigravity- und Codex-Durchläufen behoben: Vorschaueinträge werden nicht mehr als ausstehend erfasst, Befehle und das Verlassen des Planmodus werden besser verarbeitet, Fehlermeldungen weitergegeben und sichere Umleitungen bereinigt.",
+          "Den Arbeitsverlauf im Desktopfenster und im mobilen Feed auf 250 Schritte erweitert: mit flüssigem Scrollen, Beibehalten der Scrollposition beim Aktualisieren, Zusammenfassen aufeinanderfolgender doppelter Zeilen und Hervorheben der Helferzeilen.",
+          "Die Zählung von Prinzipien und nicht standardmäßigen Typen bei der lokalen Prüfung gespeicherter Lernerfahrungen aktualisiert und dem Sprachmodul-Platzhalter des Clients eine sichere Bereitschaftsabfrage hinzugefügt."
+        ],
+        "knownLimits": [
+          "KI-Verbindungen benötigen Internet. Die Spracheingabe ist im Standardpaket für Windows deaktiviert."
+        ],
+        "nextFocus": "Installation und Updates auf einem frisch installierten Windows prüfen und Werkzeuge zur Inhaltserstellung ausbauen."
+      },
+      "fr": {
+        "title": "AllY v0.1.5",
+        "summary": "Des statuts exacts pour les tours terminés, un fil de progression défilant sur 250 étapes et un démarrage fiable du client en arrière-plan.",
+        "added": [
+          "Correction des faux statuts « indéterminé » après des tours Antigravity et Codex réussis : les entrées de prévisualisation sont exclues du suivi des éléments en attente, la gestion des commandes et de la sortie du mode plan est affinée, les messages d’erreur sont transmis et les redirections sûres sont nettoyées.",
+          "Le fil « Progression du travail » passe à 250 étapes dans la fenêtre de bureau et sur mobile, avec un défilement fluide, la conservation de la position lors de l’actualisation, le regroupement des doublons consécutifs et la mise en évidence des lignes des assistants.",
+          "Mise à jour du comptage des principes et des types non standard lors de la vérification locale des leçons, et ajout d’une méthode sûre de vérification de disponibilité au module de remplacement de la saisie vocale du client."
+        ],
+        "knownLimits": [
+          "Les connexions à l’IA nécessitent Internet. La saisie vocale est désactivée dans le paquet Windows standard."
+        ],
+        "nextFocus": "Vérifier l’installation et les mises à jour sur un Windows vierge et enrichir les outils de création de contenu."
+      },
+      "he": {
+        "title": "AllY v0.1.5",
+        "summary": "מצבים מדויקים לסבבים שהסתיימו, יומן התקדמות נגלל עם 250 שלבים והפעלה אמינה של הלקוח ברקע.",
+        "added": [
+          "תוקנו מצבי ״לא ודאי״ שגויים לאחר סבבים מוצלחים של Antigravity ו-Codex: רשומות תצוגה מקדימה הוסרו ממעקב ההמתנה, שופר הטיפול בפקודות וביציאה ממצב תכנון, הודעות שגיאה מועברות ומתבצע ניקוי של הפניות בטוחות.",
+          "יומן התקדמות העבודה בחלון המחשב ובפיד הנייד הורחב ל-250 שלבים, עם גלילה חלקה, שמירת מיקום הגלילה ברענון, קיפול שורות זהות רצופות והדגשת שורות של עוזרים.",
+          "עודכנה ספירת העקרונות והסוגים הלא תקניים בבדיקה המקומית של לקחים, ונוספה בדיקת מוכנות בטוחה למימוש הדמה של הקלט הקולי בלקוח."
+        ],
+        "knownLimits": [
+          "חיבורי AI דורשים אינטרנט. קלט קולי מושבת בחבילת Windows הרגילה."
+        ],
+        "nextFocus": "בדיקת ההתקנה והעדכונים בהתקנת Windows נקייה והרחבת הכלים ליצירת תוכן."
+      },
+      "ar": {
+        "title": "AllY v0.1.5",
+        "summary": "حالات دقيقة للجولات المكتملة، وسجل تقدم قابل للتمرير يضم 250 خطوة، وتشغيل موثوق للعميل في الخلفية.",
+        "added": [
+          "أُصلحت حالات «غير مؤكد» الخاطئة بعد جولات Antigravity وCodex الناجحة: استُبعدت سجلات المعاينة من تتبع العناصر المعلقة، وتحسنت معالجة الأوامر والخروج من وضع التخطيط، وأصبحت رسائل الخطأ تُمرر مع تنظيف عمليات إعادة التوجيه الآمنة.",
+          "وُسّع سجل «تقدم العمل» في نافذة سطح المكتب وخلاصة الهاتف إلى 250 خطوة، مع تمرير سلس، وحفظ موضع التمرير عند التحديث، وطي الأسطر المتكررة المتتالية، وإبراز أسطر المساعدين.",
+          "حُدّث احتساب المبادئ والأنواع غير القياسية في الفحص المحلي للدروس المستفادة، وأُضيفت طريقة آمنة للتحقق من الجاهزية إلى التنفيذ البديل لوحدة الإدخال الصوتي في العميل."
+        ],
+        "knownLimits": [
+          "تحتاج اتصالات الذكاء الاصطناعي إلى الإنترنت. الإدخال الصوتي معطل في حزمة Windows القياسية."
+        ],
+        "nextFocus": "التحقق من التثبيت والتحديثات على نسخة Windows نظيفة وتوسيع أدوات إنشاء المحتوى."
+      },
+      "es": {
+        "title": "AllY v0.1.5",
+        "summary": "Estados precisos de los turnos completados, un registro de progreso desplazable con 250 pasos y un inicio fiable del cliente en segundo plano.",
+        "added": [
+          "Corregidos los falsos estados «incierto» tras turnos exitosos de Antigravity y Codex: las entradas de vista previa ya no cuentan como pendientes, se mejora el tratamiento de comandos y la salida del modo de planificación, se transmiten los mensajes de error y se limpian las redirecciones seguras.",
+          "El registro «Progreso del trabajo» en la ventana de escritorio y la vista móvil se amplía a 250 pasos, con desplazamiento fluido, posición conservada al actualizar, agrupación de líneas duplicadas consecutivas y resaltado de las líneas de los asistentes.",
+          "Actualizado el recuento de principios y tipos no estándar en las comprobaciones locales de lecciones y añadido un método seguro de consulta de disponibilidad al módulo de voz de sustitución del cliente."
+        ],
+        "knownLimits": [
+          "Las conexiones de IA necesitan internet. La entrada de voz está desactivada en el paquete estándar de Windows."
+        ],
+        "nextFocus": "Verificar la instalación y las actualizaciones en un Windows limpio y ampliar las herramientas de creación de contenido."
+      },
+      "pt-BR": {
+        "title": "AllY v0.1.5",
+        "summary": "Status precisos dos turnos concluídos, um painel de progresso com rolagem para 250 etapas e inicialização confiável do cliente em segundo plano.",
+        "added": [
+          "Corrigidos os falsos status “incerto” após turnos bem-sucedidos do Antigravity e do Codex: registros de prévia deixam de contar como pendentes, o tratamento de comandos e da saída do modo de planejamento foi aprimorado, mensagens de erro são repassadas e redirecionamentos seguros são limpos.",
+          "O painel “Progresso do trabalho” na janela do computador e no feed móvel agora mostra até 250 etapas, com rolagem suave, posição preservada ao atualizar, agrupamento de linhas duplicadas consecutivas e destaque para as linhas dos assistentes.",
+          "Atualizada a contagem de princípios e tipos não padronizados nas verificações locais das lições aprendidas e adicionado um método seguro de consulta de prontidão ao módulo substituto de entrada de voz do cliente."
+        ],
+        "knownLimits": [
+          "As conexões de IA precisam de internet. A entrada de voz está desativada no pacote padrão para Windows."
+        ],
+        "nextFocus": "Verificar a instalação e as atualizações em um Windows recém-instalado e ampliar as ferramentas de criação de conteúdo."
+      },
+      "ko": {
+        "title": "AllY v0.1.5",
+        "summary": "완료된 턴의 정확한 상태 표시, 250단계까지 스크롤할 수 있는 작업 진행 피드, 안정적인 클라이언트 백그라운드 실행을 제공합니다.",
+        "added": [
+          "Antigravity와 Codex가 턴을 성공적으로 완료한 뒤에도 “불확실” 상태가 잘못 표시되던 문제를 수정했습니다. 미리보기 기록은 대기 추적에서 제외하고, 명령 처리와 계획 모드 종료 처리를 개선했으며, 오류 메시지를 전달하고 안전한 리디렉션을 정리합니다.",
+          "데스크톱 창과 모바일 피드의 “작업 진행”을 250단계로 확장했습니다. 부드러운 스크롤, 새로고침 시 스크롤 위치 유지, 연속 중복 행 접기, 보조 에이전트 행 강조 표시를 지원합니다.",
+          "로컬 학습 기록 검사에서 원칙과 비표준 유형을 집계하는 방식을 개선하고, 클라이언트 음성 입력 스텁에 안전한 준비 상태 확인 메서드를 추가했습니다."
+        ],
+        "knownLimits": [
+          "AI 연결에는 인터넷이 필요합니다. 표준 Windows 패키지에서는 음성 입력이 비활성화되어 있습니다."
+        ],
+        "nextFocus": "새로 설치한 Windows에서 설치와 업데이트를 검증하고 콘텐츠 제작 도구를 확장합니다."
+      },
+      "tr": {
+        "title": "AllY v0.1.5",
+        "summary": "Tamamlanan turlar için doğru durum bilgisi, 250 adımlık kaydırılabilir İş İlerlemesi akışı ve istemcinin arka planda güvenilir biçimde başlaması.",
+        "added": [
+          "Başarılı Antigravity ve Codex turlarından sonra görülen hatalı “belirsiz” durumları düzeltildi: önizleme kayıtları bekleyen işler takibinden çıkarıldı, komut işleme ve plan modundan çıkış iyileştirildi, hata mesajları aktarılıyor ve güvenli yönlendirmeler temizleniyor.",
+          "Masaüstü penceresindeki ve mobil akıştaki İş İlerlemesi 250 adıma çıkarıldı. Akıcı kaydırma, yenilemede kaydırma konumunu koruma, art arda yinelenen satırları birleştirme ve yardımcı satırlarını vurgulama eklendi.",
+          "Yerel ders kontrollerinde ilkelerin ve standart dışı türlerin sayımı güncellendi; istemcinin sesli giriş yer tutucusuna güvenli bir hazır olma kontrolü eklendi."
+        ],
+        "knownLimits": [
+          "Yapay zekâ bağlantıları internet gerektirir. Standart Windows paketinde sesli giriş devre dışıdır."
+        ],
+        "nextFocus": "Temiz bir Windows kurulumunda yükleme ve güncellemeleri doğrulamak, içerik oluşturma araçlarını geliştirmek."
+      },
+      "id": {
+        "title": "AllY v0.1.5",
+        "summary": "Status akurat untuk giliran yang selesai, umpan Progres Kerja yang dapat digulir hingga 250 langkah, dan klien yang andal saat dimulai di latar belakang.",
+        "added": [
+          "Memperbaiki status “tidak pasti” yang keliru setelah giliran Antigravity dan Codex berhasil: entri pratinjau tidak lagi dihitung sebagai tertunda, penanganan perintah dan keluar dari mode perencanaan diperbaiki, pesan kesalahan diteruskan, dan pengalihan aman dibersihkan.",
+          "Progres Kerja di jendela desktop dan umpan seluler diperluas hingga 250 langkah, dengan pengguliran mulus, posisi gulir tetap saat penyegaran, penggabungan baris duplikat berurutan, dan penyorotan baris asisten.",
+          "Memperbarui penghitungan prinsip dan jenis nonstandar dalam pemeriksaan lokal catatan pembelajaran serta menambahkan metode pemeriksaan kesiapan yang aman pada modul pengganti input suara klien."
+        ],
+        "knownLimits": [
+          "Koneksi AI memerlukan internet. Input suara dinonaktifkan dalam paket Windows standar."
+        ],
+        "nextFocus": "Memverifikasi instalasi dan pembaruan pada Windows yang baru diinstal serta memperluas alat pembuatan konten."
+      }
+    },
     {
       "version": "v0.1.4",
       "date": "2026-12-02",

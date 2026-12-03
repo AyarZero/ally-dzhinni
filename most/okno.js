@@ -594,7 +594,7 @@ function connect(){
  es.addEventListener('asked',e=>{delete live.asks[JSON.parse(e.data).id];renderAsks()});
  es.addEventListener('chat',e=>{const m=JSON.parse(e.data);const idx=m.messageId?chat.findIndex(x=>x?.messageId===m.messageId):-1;if(idx>=0)chat.splice(idx,1);chat.push(m);if(idx>=0)chat.sort((a,b)=>(a?.at||0)-(b?.at||0));chat=chat.slice(-300);if(idx<0&&m.who==='ya'&&!$('#hist').classList.contains('open')&&!chatOnMap())unread++;renderChat()});
  es.addEventListener('zamer',e=>{zamer=JSON.parse(e.data);renderZamer()});
- es.addEventListener('hod',e=>{const h=JSON.parse(e.data);hodL.push(h);hodL=hodL.slice(-40);renderHod()});
+ es.addEventListener('hod',e=>{const h=JSON.parse(e.data);hodL.push(h);hodL=hodL.slice(-250);renderHod()});
 
 }
 /* вложения: Ctrl+V скриншота, 📎, перетаскивание; файл сразу уезжает на мост, в сессию уходит путь */

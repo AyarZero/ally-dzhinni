@@ -49,7 +49,8 @@ WEEK_CHECKS = {
 def parse_uroki(path: Path = UROKI_FILE) -> dict:
     """Разобрать memory/_meta/УРОКИ.md: счётчики типов, слабые уроки и возможные дубли."""
     if not path.is_file():
-        return {"total": 0, "byType": {}, "weakCount": 0, "weakBySkill": [], "oldestWeak": [], "duplicates": []}
+        return {"total": 0, "byType": {}, "weakCount": 0, "weakBySkill": [], "oldestWeak": [], "duplicates": [],
+                "principlesCount": 0, "nonStandardTypes": {}}
     rows = []
     seen = {}
     duplicates = []
@@ -74,6 +75,8 @@ def parse_uroki(path: Path = UROKI_FILE) -> dict:
     return {
         "total": len(rows),
         "byType": dict(by_type),
+        "principlesCount": by_type.get('принцип', 0),
+        "nonStandardTypes": {k: v for k, v in by_type.items() if k not in {'код', 'хук', 'принцип', 'текст'}},
         "weakCount": len(weak),
         "weakBySkill": [{"agent": k, "count": v} for k, v in weak_skills],
         "oldestWeak": [{"date": r["date"], "agent": r["agent"], "sboy": r["sboy"][:120]} for r in weak[:5]],
@@ -492,7 +495,9 @@ def build_snapshot(ocenki_dir: Path = OCENKI_DIR, lessons: Path = UROKI_FILE,
 def print_report(snapshot: dict, audit: dict | None = None) -> None:
     u = snapshot["uroki"]
     o = snapshot["ocenki"]
-    print(f"Уроков в УРОКИ.md: {u['total']} (типы: {u['byType']}; слабых 'текст': {u['weakCount']})")
+    print(f"Уроков в УРОКИ.md: {u['total']} (типы: {u['byType']}; слабых 'текст': {u['weakCount']}; принципов: {u['principlesCount']})")
+    if u['nonStandardTypes']:
+        print('⚠ Нестандартные типы: ' + ', '.join(f'{k}={v}' for k, v in u['nonStandardTypes'].items()))
     if u["weakBySkill"]:
         print("Лидеры по слабым урокам:", ", ".join(f"{x['agent']}={x['count']}" for x in u["weakBySkill"]))
     if u["duplicates"]:

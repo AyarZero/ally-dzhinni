@@ -44,11 +44,21 @@
   else if(stalled){const silentMin=Math.max(1,Math.floor((task.stalled?.seconds?task.stalled.seconds*1000:silentMs)/60000));title='Возможен затык';step='⚠ '+(task.stalled?.summary||('Нет новых событий '+silentMin+' мин — возможно, команда зависла'))+(silentMs>=480000?' · можно нажать Стоп':'')}
   else if(bgHint){const names=Array.isArray(task.activity.names)&&task.activity.names.length?' ('+task.activity.names.join(', ')+')':'';step=task.activity.kind==='network'?'Ждёт ответа от модели…':'Работает в фоне'+names}
   else if(p.queued&&!p.busy){step=p.waiting||'Жду доступную нейросеть.';clock='В очереди: '+p.queued+'.'}
-  const feedItems=p.busy?hodL.filter(h=>!h.konec&&h.at>=since).slice(-20).reverse():hodL.filter(h=>!h.konec&&h.text).slice(-5).reverse()
-  const idleHead=feedItems[0],idleIdx=idleHead?hodL.lastIndexOf(idleHead):-1
-  let prevDone=-1;for(let j=idleIdx-1;j>=0;j--){if(hodL[j]?.konec){prevDone=j;break}}
-  const firstIdleStep=idleIdx>=0?hodL.slice(prevDone+1,idleIdx+1).find(h=>!h.konec&&h.at):null
-  const turnStart=p.busy?since:(firstIdleStep?.at||feedItems.at(-1)?.at||now)
+  let rawItems
+  if(p.busy)rawItems=hodL.filter(h=>!h.konec&&h.text&&h.at>=since)
+  else {
+   let lastIdx=-1;for(let j=hodL.length-1;j>=0;j--){if(!hodL[j].konec&&hodL[j].text){lastIdx=j;break}}
+   let prevDone=-1;for(let j=lastIdx-1;j>=0;j--){if(hodL[j]?.konec){prevDone=j;break}}
+   rawItems=lastIdx>=0?hodL.slice(prevDone+1,lastIdx+1).filter(h=>!h.konec&&h.text):[]
+  }
+  const collapsed=[];let lastRaw=null
+  for(const h of rawItems){
+   const curText=String(h.text||'').trim()
+   if(lastRaw&&curText===String(lastRaw.text||'').trim()&&Math.abs((Number(h.at)||0)-(Number(lastRaw.at)||0))<=15000){lastRaw=h;continue}
+   collapsed.push(h);lastRaw=h
+  }
+  const feedItems=collapsed.slice(-250).reverse()
+  const turnStart=p.busy?since:(collapsed[0]?.at||now)
   const fmtTime=t=>new Date(t).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})
   for(const node of document.querySelectorAll('.chat-activity')){
    const inRail=Boolean(node.closest('.chat-presence'))
@@ -118,10 +128,28 @@
     if(!feed){feed=document.createElement('div');feed.className='activity-feed';node.append(feed)}
     const sig=showIdleHint?'__idle_hint__':turnStart+'|'+feedItems.map(h=>h.at+':'+h.text).join('|')
     if(feed.dataset.sig!==sig){
+     let anchorKey,anchorOffset=0
+     if(feed.scrollTop>4){
+      const anchor=Array.from(feed.children).find(child=>child.classList.contains('activity-feed-item')&&child.offsetTop+child.offsetHeight>feed.scrollTop)
+      if(anchor){anchorKey=anchor.dataset.stepKey;anchorOffset=feed.scrollTop-anchor.offsetTop}
+     }
      feed.dataset.sig=sig
-     feed.innerHTML=showIdleHint
-      ?'<div class="activity-idle-hint">Шаги работы появятся здесь во время ответа</div>'
-      :feedItems.map((h,i)=>`<div class="activity-feed-item${i===0?' latest':''}"><b title="${fmtTime(h.at)}">${fmtElapsed(h.at,turnStart)}</b>${String(h.text||'').replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</div>`).join('')
+     if(showIdleHint){
+      feed.innerHTML='<div class="activity-idle-hint">Шаги работы появятся здесь во время ответа</div>'
+     }else{
+      const seenKeys=new Map()
+      feed.innerHTML=feedItems.map((h,i)=>{
+       const text=String(h.text||''), base=String(h.at||0)+':'+text
+       const n=(seenKeys.get(base)||0)+1; seenKeys.set(base,n)
+       const keyAttr=(base+'#'+n).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+       const cls='activity-feed-item'+(i===0?' latest':'')+(/^(Поручила помощнику|Ответ .+ получен|Помощник )/.test(text)?' helper':'')
+       return `<div class="${cls}" data-step-key="${keyAttr}"><b title="${fmtTime(h.at)}">${fmtElapsed(h.at,turnStart)}</b>${text.replace(/[<>&]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</div>`
+      }).join('')
+     }
+     if(anchorKey){
+      const match=Array.from(feed.children).find(child=>child.dataset?.stepKey===anchorKey)
+      if(match)feed.scrollTop=Math.max(0,match.offsetTop+anchorOffset)
+     }
     }
     feed.hidden=!feedItems.length&&!showIdleHint
    }

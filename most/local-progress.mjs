@@ -42,7 +42,7 @@ export function localProgress({ core, ticket, now = Date.now, everyMs = 5000 }) 
   }
   // сеть и поиск инструментов файлов не пишут — их падение не делает ход «неподтверждённым»
   const READ_TOOLS = ['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch', 'ToolSearch',
-    'read_file', 'search_web', 'update_steps', 'manage_task', 'manage_subagents', 'ask_question', 'exit_plan_mode', 'define_subagent']
+    'read_file', 'search_web', 'update_steps', 'manage_task', 'manage_subagents', 'ask_question', 'enter_plan_mode', 'exit_plan_mode', 'define_subagent']
   const EDIT_NOOP = 'Error: Edit tool parameter validation failed: No changes to make: old_string and new_string are exactly the same.'
   // A PreToolUse refusal returns its reason instead of running the command.
   const HOOK_DENIAL = /Сторож команд:|Blocking hook failure|blocked by (?:a )?hook|PreToolUse[^\n]*(?:denied|blocked)|^PreToolUse:\w+ hook error/i
@@ -68,14 +68,20 @@ export function localProgress({ core, ticket, now = Date.now, everyMs = 5000 }) 
     // A PreToolUse denial means the tool never ran — for PowerShell, Agent, Monitor as for Bash (
     // denials of non-Bash tools left turns «uncertain», and the conversation lost its session).
     if (HOOK_DENIAL.test(text)) return 'hook-denied'
-    if (!['Bash', 'PowerShell', 'run_command'].includes(name) || typeof command !== 'string' || !command.trim()) return null
-    if (WRITE_MARKS.test(command) || WRITE_GIT.test(command)) return null
-    const segments = command.split(/\s*(?:&&|\|\||;|\n)\s*/).filter(Boolean)
+    if (!['Bash', 'PowerShell', 'run_command', 'command_execution'].includes(name) || typeof command !== 'string' || !command.trim()) return null
+    const isPowerShell = name === 'PowerShell' || /(?:^|[;|&(]\s*)(?:powershell(?:\.exe)?|pwsh)\b/i.test(command) ||
+      /\b(?:Get|Set|New|Remove|Out|Where|Select|ForEach|Write)-\w+/i.test(command)
+    const isCmd = /\bcmd(?:\.exe)?\s+\/c\b/i.test(command)
+    let cleanCmd = command.replace(/(?:^|\s)[12]?>&[12](?=\s|$|[|;&)'"])|(?:^|\s)[12]?>\s*\/dev\/null(?=\s|$|[|;&)'"])/gi, ' ')
+    if (isPowerShell) cleanCmd = cleanCmd.replace(/(?:^|\s)[12]?>\s*\$null(?=\s|$|[|;&)'"])/gi, ' ')
+    if (isCmd) cleanCmd = cleanCmd.replace(/(?:^|\s)[12]?>\s*nul(?=\s|$|[|;&)'"])/gi, ' ')
+    if (WRITE_MARKS.test(cleanCmd) || WRITE_GIT.test(command)) return null
+    const segments = cleanCmd.split(/\s*(?:&&|\|\||;|\n)\s*/).filter(Boolean)
     if (segments.every(segment => READ_COMMAND.test(segment))) {
       return TEST_COMMAND.test(segments[0]) ? 'test-failed' : 'command-read'
     }
-    if (httpRead(command)) return 'http-read'
-    return WRITE_WORDS.test(command) ? null : 'command-nowrite'
+    if (httpRead(cleanCmd)) return 'http-read'
+    return WRITE_WORDS.test(cleanCmd) ? null : 'command-nowrite'
   }
   function noEffectCheck(kind, name, id) {
     const label = prefix + id
@@ -93,7 +99,8 @@ export function localProgress({ core, ticket, now = Date.now, everyMs = 5000 }) 
       if (value.type === 'item.completed') {
         const failed = item.status === 'failed' || item.error != null
         const entry = pending.get(item.id) || { name: item.type, command: item.command }
-        const kind = failed ? noEffect(entry.name, entry.command, '') : null
+        const errText = typeof item.error === 'string' ? item.error : (item.error?.message || item.aggregatedOutput || '')
+        const kind = failed ? noEffect(entry.name, entry.command, errText) : null
         if (kind) { pending.delete(item.id); checks.add(noEffectCheck(kind, entry.name, item.id)) }
         else if (failed) pending.set(item.id, entry)
         else receipt(item.id, entry.name)
@@ -117,7 +124,7 @@ export function localProgress({ core, ticket, now = Date.now, everyMs = 5000 }) 
         }
       }
     }
-    if (ticket.executor === 'antigravity' && item?.id) {
+    if (ticket.executor === 'antigravity' && item?.id && !String(item.id).startsWith('agy-tr-')) {
       if (value.type === 'item.started' && item.type === 'tool_call') {
         pending.set(item.id, {
           name: item.name || 'tool',

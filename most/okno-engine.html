@@ -529,8 +529,8 @@ html[data-theme] .panel::before{opacity:.2}
 .chat-presence .activity-top .activity-clock{margin-left:auto;font-size:clamp(10px,calc(var(--chat-left,264px) * .04),13px);color:var(--dim);letter-spacing:.04em}
 .chat-presence .activity-step{flex:none;white-space:normal;overflow-wrap:anywhere;font-size:clamp(11px,calc(var(--chat-left,264px) * .046),15px);font-weight:400;color:var(--dim);line-height:1.4;padding:0 2px}
 .chat-presence .activity-idle-hint{font-size:clamp(11px,calc(var(--chat-left,264px) * .048),15.5px);line-height:1.45}
-.chat-presence .activity-feed{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:9px;padding:2px 2px 18px 15px;border-top:0;position:relative;-webkit-mask-image:linear-gradient(to bottom,#000 84%,transparent 100%);mask-image:linear-gradient(to bottom,#000 84%,transparent 100%)}
-.chat-presence .activity-feed::-webkit-scrollbar{display:none}
+.chat-presence .activity-feed{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--faint) transparent;display:flex;flex-direction:column;gap:9px;padding:2px 6px 24px 15px;border-top:0;position:relative}
+.activity-feed-item.helper{color:var(--ink);opacity:.94}.activity-feed-item.helper::before{background:var(--accent)}
 .activity-feed-item{position:relative;font-size:clamp(10.5px,calc(var(--chat-left,264px) * .044),14.5px);line-height:1.4;color:var(--dim);opacity:.72;overflow-wrap:anywhere;transition:opacity .25s ease}
 .activity-feed-item::before{content:'';position:absolute;left:-12px;top:5px;width:5px;height:5px;border-radius:50%;background:var(--faint);border:1px solid var(--surface);z-index:1}
 .activity-feed-item:not(:last-child)::after{content:'';position:absolute;left:-10px;top:11px;bottom:-13px;width:1px;background:color-mix(in srgb,var(--line) 70%,transparent)}
