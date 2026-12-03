@@ -21,7 +21,7 @@ export async function handleActionPost(ctx) {
   const {
     req, res, url, HERE, REPO, CODEX, FILES, OTZ_FILES, MAX_FILE, body, json,
     provider, otz, vid, references, activeWorkspaceStore, getChatSearch, neuroTeam,
-    state, doki, sohranitDoki, dokSpisok, sohranitVoprosy, pravkaZadachi, nazhat, push, mcp,
+    state, doki, sohranitDoki, dokSpisok, sohranitVoprosy, nazhat, push, mcp,
     clip, safeName, stamp, saveTo, saveFeedbackTo,
   } = ctx
 

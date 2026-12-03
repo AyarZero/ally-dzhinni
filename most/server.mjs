@@ -627,17 +627,7 @@ else {
 }
 
 // Правку вносит act/scripts/zadacha_iz_okna.py: та же функция, что правки с телефона (история версий + свод)
-function pravkaZadachi(p) {
-  return new Promise((resolve) => {
-    if (!/^[^\\/.][^\\/]*$/.test(p['слаг'])) return resolve({ ok: false, error: 'плохой слаг' })
-    const ch = spawn('python', [join(REPO, 'act', 'scripts', 'zadacha_iz_okna.py')], { env: { ...process.env, PYTHONUTF8: '1' }, windowsHide: true })
-    let out = ''
-    ch.stdout.on('data', (d) => { out += d })
-    ch.on('error', (e) => resolve({ ok: false, error: e.message }))
-    ch.on('close', () => { try { resolve(JSON.parse(out.trim().split('\n').pop())) } catch { resolve({ ok: false, error: 'скрипт молчит' }) } })
-    ch.stdin.end(JSON.stringify(p))
-  })
-}
+
 
 // Здоровье репо: act/scripts/zdorove_repo.py опрашивает всех сторожей, ~15 с. Свод держим 10 минут,
 // повторный запрос ждёт тот же прогон, а не плодит второй. У клиентской копии скрипта нет — страница честно пустая.
@@ -686,4 +676,4 @@ async function nazhat(cmd) {
 serveWindow({ HERE, REPO, HOST, PORT, CODEX, EXTERNAL, provider, chrome, state, listeners, getChat: () => chat,
   repoState, otz, dst, vid, dokSpisok, doki, sohranitDoki,
   clip, HOD_DIR, den, istoriyaRaboty, sohranitVoprosy, remember, PUT,
-  ochered, razbudit, mcp, pravkaZadachi, nazhat, push, bezPutey, HISTORY, log })
+  ochered, razbudit, mcp, nazhat, push, bezPutey, HISTORY, log })

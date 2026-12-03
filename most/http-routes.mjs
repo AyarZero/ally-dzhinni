@@ -45,7 +45,7 @@ export function formatViewContext(raw) {
 export function serveWindow({ HERE, REPO, HOST, PORT, CODEX, EXTERNAL, provider, state, listeners, getChat,
   repoState, otz, dst, vid, dokSpisok, doki, sohranitDoki,
   clip, HOD_DIR, den, istoriyaRaboty, sohranitVoprosy, remember, PUT,
-  ochered, razbudit, mcp, pravkaZadachi, nazhat, push, bezPutey, log, helperBalanceReader = null, referencePicker, workspace = null, workspacePicker = null, HISTORY = null, chatSearch = null,
+  ochered, razbudit, mcp, nazhat, push, bezPutey, log, helperBalanceReader = null, referencePicker, workspace = null, workspacePicker = null, HISTORY = null, chatSearch = null,
   neuroTeamStorage = provider?.storage || process.env.DZHINNI_ENGINE_DATA || join(HERE, '.ally-data'),
   chrome = provider?.id === 'direct' || process.env.DZHINNI_PROVIDER === 'direct' ? createChromeBridge({ storage: neuroTeamStorage }) : null }) {
 /* HTTP: окно ---------- */
@@ -486,7 +486,7 @@ const server = http.createServer(async (req, res) => {
       if (await handleActionPost({
         req, res, url, HERE, REPO, CODEX, FILES, OTZ_FILES, MAX_FILE, body, json,
         provider, otz, vid, references, activeWorkspaceStore, getChatSearch, neuroTeam,
-        state, doki, sohranitDoki, dokSpisok, sohranitVoprosy, pravkaZadachi, nazhat, push, mcp,
+        state, doki, sohranitDoki, dokSpisok, sohranitVoprosy, nazhat, push, mcp,
         clip, safeName, stamp, saveTo, saveFeedbackTo,
       })) return
       if (zhizn && url.pathname === '/api/okno/zhiva') { zhizn.zhiva(); return json(res, 200, { ok: true }) }
