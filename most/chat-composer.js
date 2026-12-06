@@ -246,7 +246,13 @@ document.addEventListener('pointerdown',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeBag()});
 function renderAtt(){
  const items=slots.map((a,i)=>a?{a,i}:null).filter(Boolean);
- $('#att').innerHTML=items.map(({a,i})=>`<div class="at ${a.state}">${a.thumb?`<img src="${a.thumb}" alt="">`:`<div class="ic">${a.reference?'↗':esc((a.orig.split('.').pop()||'файл').slice(0,4))}</div>`}<span>${esc(a.orig)}<small class="sub">${a.state==='locating'?'\u041e\u043f\u0440\u0435\u0434\u0435\u043b\u044f\u044e \u043f\u0443\u0442\u044c\u2026':a.state==='up'?'загружаю…':a.state==='ref'?'Без загрузки — укажи расположение':a.state==='err'?esc(a.err):(a.reference?'На компьютере · ':'')+Math.max(1,Math.round(a.size/1024)).toLocaleString('ru-RU')+' КБ'}</small>${a.reference?`<small class="sub" title="${esc(a.reference.path)}">${esc(a.reference.path)}</small>`:''}</span>${a.state==='ref'?`<button type="button" data-ref="${i}">Указать файл</button>`:''}<button type="button" data-i="${i}" title="Убрать">×</button></div>`).join('')+(items.length?'<button type="button" id="attOpenBag" title="Открыть сумку вложений 3×3" aria-label="Открыть сумку вложений 3×3">⊞</button>':'');
+ $('#att').innerHTML=items.map(({a,i})=>{
+  const directory=a.directory||a.reference?.directory;
+  const indicator=a.reference?'↗':directory?'▣':esc((a.orig.split('.').pop()||'файл').slice(0,4));
+  const status={locating:'Определяю путь…',up:'загружаю…',ref:'Без загрузки · укажи расположение',err:esc(a.err??'')};
+  const label=status[a.state]??(directory?'Папка на компьютере':(a.reference?'На компьютере · ':'')+Math.max(1,Math.round(a.size/1024)).toLocaleString('ru-RU')+' КБ');
+  return `<div class="at ${a.state}">${a.thumb?`<img src="${a.thumb}" alt="">`:`<div class="ic">${indicator}</div>`}<span>${esc(a.orig)}<small class="sub">${label}</small>${a.reference?`<small class="sub" title="${esc(a.reference.path)}">${esc(a.reference.path)}</small>`:''}</span>${a.state==='ref'?`<button type="button" data-ref="${i}">Указать ${directory?'папку':'файл'}</button>`:''}<button type="button" data-i="${i}" title="Убрать">×</button></div>`;
+ }).join('')+(items.length?'<button type="button" id="attOpenBag" title="Открыть сумку вложений 3×3" aria-label="Открыть сумку вложений 3×3">⊞</button>':'');
  document.querySelectorAll('#att button[data-i]').forEach(b=>b.onclick=()=>{const i=+b.dataset.i,a=slots[i];slots[i]=null;if(a?.thumb)URL.revokeObjectURL(a.thumb);renderAtt();renderBag()});
  document.querySelectorAll('#att button[data-ref]').forEach(b=>b.onclick=()=>{const a=slots[+b.dataset.ref];if(a)openReference(a)});
  document.querySelectorAll('#att img').forEach(img=>{img.alt='Прикреплённое изображение';img.onclick=()=>{const d=$('#chtec');d.hidden=false;$('#chtecPut').textContent='Прикреплённое изображение';const full=document.createElement('img');full.src=img.src;full.style.cssText='max-width:100%;display:block;margin:auto';$('#chtecTelo').replaceChildren(full);};});
@@ -254,19 +260,19 @@ function renderAtt(){
  syncBagBadge();if(!document.getElementById('attBag')?.hidden)renderBag();
 }
 let referenceTarget=null,referenceBusy=false,referenceEpoch=0;
-function openReference(target=null){referenceEpoch++;referenceTarget=target;$('#refPath').value='';$('#refError').textContent='';$('#refInfo').textContent=target?`«${target.orig}» · ${razmerFaila(target.size)}. Выбери этот файл на компьютере или вставь полный путь к нему.`:'Файл останется на этом компьютере. Джинни получит его имя, размер и путь.';$('#refDialog').showModal();$('#refPath').focus()}
+function openReference(target=null){referenceEpoch++;referenceTarget=target;$('#refPath').value='';$('#refError').textContent='';$('#refBrowse').textContent=target?.directory?'Выбрать папку на компьютере':'Выбрать файл на компьютере';$('#refInfo').textContent=target?.directory?`«${target.orig}». Выбери эту папку на компьютере или вставь её полный путь.`:target?`«${target.orig}» · ${razmerFaila(target.size)}. Выбери этот файл на компьютере или вставь полный путь к нему.`:'Файл или папка останутся на компьютере. Джинни получит путь.';$('#refDialog').showModal();$('#refPath').focus()}
 async function attachReference(pick){
  if(referenceBusy)return;referenceBusy=true;const target=referenceTarget,epoch=referenceEpoch;
- $('#refError').textContent=pick?'Открыла окно выбора файла Windows…':'Проверяю расположение…';
+ $('#refError').textContent=pick?(target?.directory?'Открыла окно выбора папки Windows…':'Открыла окно выбора файла Windows…'):'Проверяю расположение…';
  try{
-  const r=await post('/attachments/reference',pick?{pick:true}:{path:$('#refPath').value});
+  const r=await post('/attachments/reference',pick?{pick:true,directory:!!target?.directory}:{path:$('#refPath').value});
   if(!r.ok)throw new Error(r.error||'Не удалось прикрепить файл');if(r.cancelled){$('#refError').textContent='Выбор отменён. Можно вставить путь вручную.';return}
   if(!$('#refDialog').open||epoch!==referenceEpoch)return;
-  if(target&&(r.reference.name!==target.orig||r.reference.size!==target.size))throw new Error('Это другой файл: имя или размер не совпадают с перетащенным. Выбери исходный файл.');
+  if(target&&(r.reference.name!==target.orig||Boolean(r.reference.directory)!==Boolean(target.directory)||r.reference.size!==target.size))throw new Error('Расположение не совпадает с перетащенным. Выбери исходный файл или папку.');
   if(target&&!slots.includes(target))return;
   if(!target&&attList().length>=MAX_SLOTS)throw new Error('Можно отправить до 9 вложений за раз');
   const a=target||{};Object.assign(a,{orig:r.reference.name,size:r.reference.size,state:'ok',reference:r.reference});if(!target)placeFileInSlot(a,null);
-  renderAtt();$('#refDialog').close();$('#hint').textContent='Прикрепила ссылку на файл. Отправь сообщение, чтобы передать её Джинни.';$('#q').focus();
+  renderAtt();$('#refDialog').close();$('#hint').textContent=`Прикрепила ссылку ${r.reference.directory?'на папку':'на файл'}. Отправь сообщение, чтобы передать её Джинни.`;$('#q').focus();
  }catch(error){$('#refError').textContent=error.message||'Файл недоступен'}finally{referenceBusy=false}
 }
 $('#bReference').onclick=()=>openReference();
@@ -311,12 +317,33 @@ let dragN=0;
 document.addEventListener('dragenter',e=>{if(![...e.dataTransfer.types].includes('Files'))return;dragN++;document.body.classList.add('drag')});
 document.addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('drag')}});
 document.addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files'))e.preventDefault()});
-document.addEventListener('drop',e=>{dragN=0;document.body.classList.remove('drag');if(!e.dataTransfer.files.length)return;e.preventDefault();addFiles([...e.dataTransfer.files])});
+document.addEventListener('drop',e=>{
+ dragN=0;document.body.classList.remove('drag');if(!e.dataTransfer.files.length)return;e.preventDefault();
+ const items=[...(e.dataTransfer.items||[])].filter(item=>item.kind==='file');
+ const files=[...e.dataTransfer.files];
+ for(let i=0;i<files.length;i++){
+  const file=files[i],entry=items[i]?.webkitGetAsEntry?.();
+  if(!entry?.isDirectory){addFiles([file]);continue}
+  if(attList().length>=MAX_SLOTS){$('#hint').textContent='В одном сообщении до 9 вложений.';break}
+  const a={orig:file.name,size:0,directory:true,state:'ref'};
+  if(placeFileInSlot(a,null)<0)break;
+  let path;
+  try{path=window.allyDroppedPath?.(file)}catch{}
+  if(path){
+   a.state='locating';
+   a.p=post('/attachments/reference',{path}).then(result=>{
+    if(!result.ok||!result.reference?.directory)throw new Error(result.error||'Папка недоступна');
+    a.reference=result.reference;a.state='ok';
+   }).catch(()=>{a.state='ref'}).finally(renderAtt);
+  }else $('#hint').textContent='Нажми «Указать папку», чтобы прикрепить ссылку.';
+ }
+ renderAtt();$('#q').focus();
+});
 
 $('#f').onsubmit=e=>{e.preventDefault();if(rec)rec.stop();if(zap){$('#hint').textContent='Сначала договори: нажми 🎙, текст встанет в поле.';return}const original=$('#q').value,t=original.trim(),cur=attList();if(!t&&!cur.length)return;
  if(cur.length>MAX_SLOTS){$('#hint').textContent='Можно отправить до 9 вложений за раз. Убери лишние ячейки — текст сохранён.';return}
 
- if(cur.some(a=>a.state==='ref')){$('#hint').textContent='Укажи расположение большого файла или убери его ячейку. Текст сохранён.';return}
+ if(cur.some(a=>a.state==='ref')){$('#hint').textContent='Укажи расположение файла или папки. Текст сохранён.';return}
 
  const viewContext=window.getComposerViewContext?.()||null;
  const clientMessageId=undefined;
@@ -327,6 +354,7 @@ $('#f').onsubmit=e=>{e.preventDefault();if(rec)rec.stop();if(zap){$('#hint').tex
   let attempted=false;
   try{
    await Promise.all(sent.map(a=>a.p));
+   if(sent.some(a=>a.directory&&a.state==='ref'))throw new Error('Укажи расположение папки');
    if(sent.some(a=>a.state!=='ok'))throw new Error('Вложение не загрузилось — убери его или приложи заново');
    const files=sent.filter(a=>!a.reference).map(a=>a.name),references=sent.filter(a=>a.reference).map(a=>a.reference.id);sentAt=Date.now();faza();$('#say').textContent='';attempted=true;
    window.jinnyChatDeliveryStarted?.();

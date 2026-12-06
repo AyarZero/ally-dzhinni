@@ -1,8 +1,173 @@
 {
-  "current": "0.1.6",
+  "current": "0.1.7",
   "birthday": "2026-11-23",
   "license": "MIT",
   "releases": [
+    {
+      "version": "v0.1.7",
+      "date": "2026-12-06",
+      "status": "released",
+      "ru": {
+        "title": "AllY · Джинни v0.1.7",
+        "summary": "Исправления стабильности окна, вложений и каталога Codex.",
+        "added": [
+          "Устранено зависание окна при плавной печати длинных незакрытых веб-ссылок; разбор ссылок и обрезка закрывающих скобок переведены на линейный алгоритм.",
+          "Исправлено перетаскивание папок из Проводника: папка прикрепляется локальной карточкой с путём без попытки загрузить её как файл.",
+          "Каталог моделей Codex обновляется автоматически каждые 5 минут и при смене аккаунта с защитой от устаревших ответов предыдущего профиля.",
+          "Устранены ложные пометки неподтверждённой записи при символах сравнения в поиске и запоздалые черновики после готового ответа."
+        ]
+      },
+      "en": {
+        "title": "AllY v0.1.7",
+        "summary": "Stability fixes for the window, attachments and Codex catalog.",
+        "added": [
+          "Fixed window freezes while progressively rendering long unclosed web links; link parsing and trailing closing bracket trimming now use linear algorithms.",
+          "Fixed dragging folders from File Explorer: folders are attached as local cards with their paths without attempting to upload them as files.",
+          "The Codex model catalog refreshes automatically every 5 minutes and on account changes, with protection against stale responses from the previous profile.",
+          "Fixed false unconfirmed-write markers caused by comparison symbols in searches and late drafts appearing after a completed answer."
+        ]
+      },
+      "zh-CN": {
+        "title": "AllY v0.1.7",
+        "summary": "窗口、附件和 Codex 目录的稳定性修复。",
+        "added": [
+          "修复逐字显示长而未闭合的网页链接时窗口卡死的问题；链接解析和末尾闭括号裁剪现使用线性算法。",
+          "修复从文件资源管理器拖入文件夹的问题：文件夹以包含路径的本地卡片附加，不再尝试将其作为文件上传。",
+          "Codex 模型目录每 5 分钟及切换账户时自动刷新，并防止使用上一个配置的过期响应。",
+          "修复搜索中的比较符号导致的错误写入未确认标记，以及完整回答后出现延迟草稿的问题。"
+        ]
+      },
+      "uk": {
+        "title": "AllY v0.1.7",
+        "summary": "Виправлення стабільності вікна, вкладень і каталогу Codex.",
+        "added": [
+          "Усунуто зависання вікна під час плавного друку довгих незакритих вебпосилань; розбір посилань і обрізання кінцевих закривальних дужок переведено на лінійні алгоритми.",
+          "Виправлено перетягування папок із Провідника: папка додається локальною карткою зі шляхом без спроби завантажити її як файл.",
+          "Каталог моделей Codex автоматично оновлюється кожні 5 хвилин і під час зміни облікового запису із захистом від застарілих відповідей попереднього профілю.",
+          "Усунуто хибні позначки непідтвердженого запису через символи порівняння в пошуку та запізнілі чернетки після готової відповіді."
+        ]
+      },
+      "vi": {
+        "title": "AllY v0.1.7",
+        "summary": "Sửa lỗi ổn định cửa sổ, tệp đính kèm và danh mục Codex.",
+        "added": [
+          "Khắc phục cửa sổ bị treo khi hiển thị dần các liên kết web dài chưa đóng; phân tích liên kết và cắt dấu ngoặc đóng ở cuối nay dùng thuật toán tuyến tính.",
+          "Sửa thao tác kéo thư mục từ File Explorer: thư mục được đính kèm dưới dạng thẻ cục bộ có đường dẫn, không cố tải lên như tệp.",
+          "Danh mục mô hình Codex tự cập nhật mỗi 5 phút và khi đổi tài khoản, đồng thời chặn phản hồi cũ từ hồ sơ trước.",
+          "Sửa nhãn ghi chưa xác nhận xuất hiện sai do ký hiệu so sánh trong tìm kiếm và bản nháp đến muộn sau câu trả lời hoàn chỉnh."
+        ]
+      },
+      "hi": {
+        "title": "AllY v0.1.7",
+        "summary": "विंडो, अटैचमेंट और Codex कैटलॉग की स्थिरता में सुधार।",
+        "added": [
+          "लंबे अधूरे वेब लिंक को धीरे-धीरे दिखाते समय विंडो अटकने की समस्या ठीक की गई; लिंक पार्सिंग और अंत के बंद कोष्ठक हटाने के लिए अब रैखिक एल्गोरिदम हैं।",
+          "File Explorer से फ़ोल्डर खींचने की समस्या ठीक की गई: फ़ोल्डर पथ वाले स्थानीय कार्ड के रूप में जुड़ता है, उसे फ़ाइल की तरह अपलोड करने की कोशिश नहीं होती।",
+          "Codex मॉडल कैटलॉग हर 5 मिनट और खाता बदलने पर अपने आप अपडेट होता है, और पिछले प्रोफ़ाइल की पुरानी प्रतिक्रियाओं से सुरक्षा देता है।",
+          "खोज में तुलना चिह्नों से गलत अपुष्ट लेखन संकेत और पूरा उत्तर आने के बाद देर से दिखने वाले ड्राफ़्ट की समस्या ठीक की गई।"
+        ]
+      },
+      "ja": {
+        "title": "AllY v0.1.7",
+        "summary": "ウィンドウ、添付、Codex カタログの安定性を改善。",
+        "added": [
+          "閉じられていない長いウェブリンクを逐次表示するとウィンドウが固まる問題を修正。リンク解析と末尾の閉じ括弧の除去を線形アルゴリズムに変更しました。",
+          "エクスプローラーからのフォルダーのドラッグを修正。フォルダーはパス付きのローカルカードとして添付され、ファイルとしてアップロードされません。",
+          "Codex モデルカタログは 5 分ごと、およびアカウント切り替え時に自動更新され、前のプロファイルの古い応答から保護されます。",
+          "検索の比較記号による誤った書き込み未確認表示と、完成した回答の後に遅れて表示される下書きを修正しました。"
+        ]
+      },
+      "de": {
+        "title": "AllY v0.1.7",
+        "summary": "Stabilitätskorrekturen für Fenster, Anhänge und Codex-Katalog.",
+        "added": [
+          "Einfrieren des Fensters bei der schrittweisen Anzeige langer, nicht geschlossener Weblinks behoben; Linkanalyse und Entfernen abschließender Klammern verwenden jetzt lineare Algorithmen.",
+          "Ziehen von Ordnern aus dem Explorer korrigiert: Ordner werden als lokale Karten mit Pfad angehängt, ohne sie als Dateien hochzuladen.",
+          "Der Codex-Modellkatalog wird alle 5 Minuten und beim Kontowechsel automatisch aktualisiert; veraltete Antworten des vorherigen Profils werden abgefangen.",
+          "Falsche Markierungen unbestätigter Schreibvorgänge durch Vergleichszeichen in Suchanfragen sowie verspätete Entwürfe nach fertigen Antworten behoben."
+        ]
+      },
+      "fr": {
+        "title": "AllY v0.1.7",
+        "summary": "Correctifs de stabilité de la fenêtre, des pièces jointes et du catalogue Codex.",
+        "added": [
+          "Correction du blocage de la fenêtre pendant l’affichage progressif de longs liens web non fermés ; l’analyse des liens et le retrait des parenthèses fermantes finales utilisent désormais des algorithmes linéaires.",
+          "Correction du glisser-déposer de dossiers depuis l’Explorateur : le dossier est joint sous forme de carte locale avec son chemin, sans tentative d’envoi comme fichier.",
+          "Le catalogue des modèles Codex s’actualise automatiquement toutes les 5 minutes et au changement de compte, avec protection contre les réponses périmées du profil précédent.",
+          "Correction des fausses indications d’écriture non confirmée dues aux symboles de comparaison dans les recherches et des brouillons tardifs après une réponse terminée."
+        ]
+      },
+      "he": {
+        "title": "AllY v0.1.7",
+        "summary": "תיקוני יציבות לחלון, לקבצים מצורפים ולקטלוג Codex.",
+        "added": [
+          "תוקנה קפיאת החלון בהצגה הדרגתית של קישורי אינטרנט ארוכים שלא נסגרו; ניתוח הקישורים והסרת סוגריים סוגרים בסוף משתמשים כעת באלגוריתמים ליניאריים.",
+          "תוקנה גרירת תיקיות מסייר הקבצים: תיקייה מצורפת ככרטיס מקומי עם נתיב, בלי ניסיון להעלות אותה כקובץ.",
+          "קטלוג המודלים של Codex מתעדכן אוטומטית כל 5 דקות ובעת החלפת חשבון, עם הגנה מתשובות מיושנות של הפרופיל הקודם.",
+          "תוקנו סימוני כתיבה לא מאושרת שגויים עקב סימני השוואה בחיפוש וטיוטות מאוחרות אחרי תשובה מלאה."
+        ]
+      },
+      "ar": {
+        "title": "AllY v0.1.7",
+        "summary": "إصلاحات استقرار النافذة والمرفقات وكتالوج Codex.",
+        "added": [
+          "أُصلح تجمد النافذة أثناء العرض التدريجي لروابط ويب طويلة غير مغلقة؛ يستخدم تحليل الروابط وإزالة أقواس الإغلاق النهائية الآن خوارزميات خطية.",
+          "أُصلح سحب المجلدات من مستكشف الملفات: يُرفق المجلد كبطاقة محلية مع مساره دون محاولة رفعه كملف.",
+          "يتحدث كتالوج نماذج Codex تلقائياً كل 5 دقائق وعند تبديل الحساب، مع الحماية من الردود القديمة للملف الشخصي السابق.",
+          "أُصلحت علامات الكتابة غير المؤكدة الخاطئة الناتجة عن رموز المقارنة في البحث، والمسودات المتأخرة بعد الإجابة المكتملة."
+        ]
+      },
+      "es": {
+        "title": "AllY v0.1.7",
+        "summary": "Correcciones de estabilidad de la ventana, los adjuntos y el catálogo Codex.",
+        "added": [
+          "Corregido el bloqueo de la ventana al mostrar progresivamente enlaces web largos sin cerrar; el análisis de enlaces y el recorte de paréntesis de cierre finales usan ahora algoritmos lineales.",
+          "Corregido el arrastre de carpetas desde el Explorador: se adjuntan como tarjetas locales con su ruta, sin intentar subirlas como archivos.",
+          "El catálogo de modelos Codex se actualiza automáticamente cada 5 minutos y al cambiar de cuenta, con protección frente a respuestas obsoletas del perfil anterior.",
+          "Corregidas las falsas marcas de escritura sin confirmar por símbolos de comparación en búsquedas y los borradores tardíos tras una respuesta terminada."
+        ]
+      },
+      "pt-BR": {
+        "title": "AllY v0.1.7",
+        "summary": "Correções de estabilidade da janela, dos anexos e do catálogo Codex.",
+        "added": [
+          "Corrigido o travamento da janela ao exibir gradualmente links longos da web sem fechamento; a análise de links e a remoção de parênteses finais de fechamento agora usam algoritmos lineares.",
+          "Corrigido o arraste de pastas do Explorador de Arquivos: a pasta é anexada como cartão local com o caminho, sem tentativa de enviá-la como arquivo.",
+          "O catálogo de modelos Codex é atualizado automaticamente a cada 5 minutos e na troca de conta, com proteção contra respostas desatualizadas do perfil anterior.",
+          "Corrigidas marcações falsas de gravação não confirmada por símbolos de comparação nas buscas e rascunhos tardios após uma resposta concluída."
+        ]
+      },
+      "ko": {
+        "title": "AllY v0.1.7",
+        "summary": "창, 첨부 파일 및 Codex 카탈로그 안정성 수정.",
+        "added": [
+          "닫히지 않은 긴 웹 링크를 점진적으로 표시할 때 창이 멈추는 문제를 수정했습니다. 링크 분석과 끝부분 닫는 괄호 제거에 선형 알고리즘을 사용합니다.",
+          "파일 탐색기에서 폴더를 끌어 놓는 동작을 수정했습니다. 폴더는 경로가 포함된 로컬 카드로 첨부되며 파일로 업로드를 시도하지 않습니다.",
+          "Codex 모델 카탈로그는 5분마다, 그리고 계정 전환 시 자동 갱신되며 이전 프로필의 오래된 응답을 차단합니다.",
+          "검색의 비교 기호로 인한 잘못된 쓰기 미확인 표시와 완성된 답변 뒤에 늦게 나타나는 초안을 수정했습니다."
+        ]
+      },
+      "tr": {
+        "title": "AllY v0.1.7",
+        "summary": "Pencere, ekler ve Codex kataloğu için kararlılık düzeltmeleri.",
+        "added": [
+          "Uzun, kapatılmamış web bağlantıları aşamalı gösterilirken pencerenin donması düzeltildi; bağlantı ayrıştırma ve sondaki kapanış parantezlerini kırpma artık doğrusal algoritmalar kullanıyor.",
+          "Dosya Gezgini’nden klasör sürükleme düzeltildi: klasör, dosya olarak yüklenmeye çalışılmadan yolu içeren yerel bir kart olarak eklenir.",
+          "Codex model kataloğu her 5 dakikada ve hesap değişiminde otomatik yenilenir; önceki profilin eski yanıtlarına karşı koruma sağlanır.",
+          "Aramalardaki karşılaştırma işaretleri nedeniyle yanlış gösterilen doğrulanmamış yazma etiketleri ve tamamlanmış yanıttan sonra gelen gecikmiş taslaklar düzeltildi."
+        ]
+      },
+      "id": {
+        "title": "AllY v0.1.7",
+        "summary": "Perbaikan stabilitas jendela, lampiran, dan katalog Codex.",
+        "added": [
+          "Memperbaiki jendela yang macet saat menampilkan secara bertahap tautan web panjang yang belum ditutup; penguraian tautan dan pemangkasan tanda kurung penutup di akhir kini memakai algoritma linear.",
+          "Memperbaiki penyeretan folder dari File Explorer: folder dilampirkan sebagai kartu lokal dengan jalurnya tanpa mencoba mengunggahnya sebagai berkas.",
+          "Katalog model Codex diperbarui otomatis setiap 5 menit dan saat berganti akun, dengan perlindungan dari respons lama profil sebelumnya.",
+          "Memperbaiki penanda penulisan belum terkonfirmasi yang keliru akibat simbol perbandingan dalam pencarian dan draf terlambat setelah jawaban selesai."
+        ]
+      }
+    },
     {
       "version": "v0.1.6",
       "date": "2026-12-03",

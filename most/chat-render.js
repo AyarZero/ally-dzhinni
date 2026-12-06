@@ -165,24 +165,88 @@ function patchChatRows(container, rows) {
  return changed;
 }
 function chatLocalFiles(text){
- const files=[];const body=String(text).replace(/^Файл на компьютере \(без загрузки\): (.+) · (\d+) байт\r?\n`?([^`\r\n]+)`?(?=\r?\n|$)/gm,(_,name,bytes,path)=>{files.push({name,path,bytes:Number(bytes)});return''});
+ const files=[];const body=String(text).replace(/^(?:Файл на компьютере \(без загрузки\): (.+) · (\d+) байт|Папка на компьютере \(без загрузки\): (.+))\r?\n`?([^`\r\n]+)`?(?=\r?\n|$)/gm,(_,file,bytes,directory,path)=>{files.push({name:directory||file,path,bytes:Number(bytes),directory:!!directory});return''});
  return{body:body.trim(),files};
 }
-function chatLocalFileTiles(files){return files.map(f=>`<div class="file-tile local-file" title="${esc(f.path)}" role="group" aria-label="${esc(f.name)}, файл на компьютере"><span class="file-type">${esc((f.name.split('.').pop()||'ФАЙЛ').toUpperCase())}</span><span class="file-title">${esc(f.name)}</span><small>${Math.round(f.bytes/1048576)} МБ · На компьютере</small></div>`).join('')}
+function chatLocalFileTiles(files){return files.map(f=>`<div class="file-tile local-file" title="${esc(f.path)}" role="group" aria-label="${esc(f.name)}, ${f.directory?'папка':'файл'} на компьютере"><span class="file-type">${f.directory?'ПАПКА':esc((f.name.split('.').pop()||'ФАЙЛ').toUpperCase())}</span><span class="file-title">${esc(f.name)}</span><small>${f.directory?'На компьютере':`${Math.round(f.bytes/1048576)} МБ · На компьютере`}</small></div>`).join('')}
 function chatInline(s){
  const zhir=[],raw=s.replace(/\*\*([^*\n]+)\*\*/g,(_,x)=>{zhir.push(x);return '\u0002'+(zhir.length-1)+'\u0002'})
  return sPutyami(raw).replace(/\u0002(\d+)\u0002/g,(_,n)=>'<b>'+esc(zhir[+n])+'</b>')
 }
-function chatHtml(t){return String(t).split(/```[a-z]*\n?([\s\S]*?)```/).map((ch,i)=>i%2?kodBlok(ch.replace(/\n$/,'')):
+if(typeof document!=='undefined'&&document.head){
+ const css=document.createElement('style');
+ css.textContent='.chat-table-wrap{max-width:100%;overflow-x:auto;margin:8px 0;white-space:normal;overscroll-behavior-x:contain}'
+  +'.chat-table-wrap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}'
+  +'.chat-table{width:100%;border-collapse:collapse;font:inherit}'
+  +'.chat-table th,.chat-table td{min-width:7em;max-width:26em;padding:6px 9px;vertical-align:top;text-align:left;'
+  +'border:1px solid var(--line,rgba(128,128,128,.35));white-space:normal;overflow-wrap:anywhere}'
+  +'.chat-table th{background:var(--pane,rgba(128,128,128,.13))}';
+ document.head.append(css);
+}
+function chatTableCells(line){
+ if(!line||!line.includes('|')||/^(?: {4}|\t)/.test(line))return null;
+ const source=line.trim(),cells=[];
+ let start=0,ticks=0;
+ for(const match of source.matchAll(/\\[\\|]|`+|\|/g)){
+  const token=match[0];
+  if(token.charCodeAt(0)===96){
+   if(!ticks)ticks=token.length;
+   else if(ticks===token.length)ticks=0;
+  }else if(token==='|'&&!ticks){
+   cells.push(source.slice(start,match.index));
+   start=match.index+1;
+  }
+ }
+ if(!cells.length)return null;
+ if(source.startsWith('|'))cells.shift();
+ if(start<source.length)cells.push(source.slice(start));
+ return cells.length?cells.map(cell=>cell.trim().replace(/\\([\\|])/g,'$1')):null;
+}
+function chatTable(lines,index){
+ const header=chatTableCells(lines[index]),rule=chatTableCells(lines[index+1]);
+ if(!header||!rule||header.length!==rule.length||!rule.every(cell=>/^:?-{3,}:?$/.test(cell)))return null;
+ const align=rule.map(mark=>mark.endsWith(':')?(mark.startsWith(':')?'center':'right'):'');
+ const row=(cells,tag)=>'<tr>'+header.map((_,column)=>{
+  const scope=tag==='th'?' scope="col"':'';
+  const style=align[column]?' style="text-align:'+align[column]+'"':'';
+  return '<'+tag+scope+style+'>'+chatInline(cells[column]??'')+'</'+tag+'>';
+ }).join('')+'</tr>';
+ const body=[];
+ let end=index+2;
+ for(;end<lines.length;end++){
+  if(/^\s*(?:`{3,}|~{3,}|📎\s*|!\s+)/.test(lines[end]))break;
+  const cells=chatTableCells(lines[end]);
+  if(!cells||cells.length>header.length)break;
+  body.push(row(cells,'td'));
+ }
+ return{end,html:'<div class="chat-table-wrap" tabindex="0" role="region" aria-label="Таблица сообщения"><table class="chat-table"><thead>'
+  +row(header,'th')+'</thead><tbody>'+body.join('')+'</tbody></table></div>'};
+}
+function chatProse(ch){
  // Явные переносы нужны HTML-буферу: получатель может убрать CSS white-space.
- ch.split(/\r?\n/).map(s=>{
+ const lines=ch.split(/\r?\n/),html=[];
+ let fence='';
+ for(let i=0;i<lines.length;i++){
+  const s=lines[i];
+  const marker=/^\s*(`{3,}|~{3,})/.exec(s);
+  if(marker&&!fence)fence=marker[1];
+  else if(marker&&marker[1][0]===fence[0]&&marker[1].length>=fence.length)fence='';
+  const table=!fence&&chatTable(lines,i);
+  if(table){html.push('\u0000'+table.html+'\u0000');i=table.end-1}
+  else html.push(chatLine(s));
+ }
+ return html.join('<br>');
+}
+function chatLine(s){
   if(/^\s*! \S/.test(s))return '\u0000'+kodBlok(s.trim())+'\u0000'
   if(/^\s*📎\s*\S/.test(s))return '\u0000'+fajlKartochka(s.replace(/^\s*📎\s*/,'').trim())+'\u0000'
   if(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(s))return '\u0000<hr class="chat-hr">\u0000'
   const hm=/^\s*(#{1,6})\s+(.+)$/.exec(s)
   if(hm)return '\u0000<div class="chat-h chat-h'+Math.min(hm[1].length,4)+'">'+chatInline(hm[2].trim())+'</div>\u0000'
   return chatInline(s)
- }).join('<br>')).join('\u0000').replace(/(?:<br>)?\u0000(?:<br>)?/g,'')}
+}
+function chatHtml(t){return String(t).split(/```[a-z]*\r?\n?([\s\S]*?)```/).map((ch,i)=>i%2?kodBlok(ch.replace(/\r?\n$/,'')):chatProse(ch))
+ .join('\u0000').replace(/(?:<br>)?\u0000(?:<br>)?/g,'')}
 let chatNeedsPaint=false;
 if(typeof addEventListener==='function'){
  const resume=()=>{if(chatNeedsPaint)renderChat()};

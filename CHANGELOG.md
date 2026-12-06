@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+## [0.1.7] — 2026-12-06
+
+- Устранено зависание окна при плавной печати длинных незакрытых веб-ссылок; разбор ссылок и обрезка закрывающих скобок переведены на линейный алгоритм.
+- Исправлено перетаскивание папок из Проводника: папка прикрепляется локальной карточкой с путём без попытки загрузить её как файл.
+- Каталог моделей Codex обновляется автоматически каждые 5 минут и при смене аккаунта с защитой от устаревших ответов предыдущего профиля.
+- Устранены ложные пометки неподтверждённой записи при символах сравнения в поиске и запоздалые черновики после готового ответа.
+
 ## [0.1.6] — 2026-12-03
 
 - Antigravity завершает процесс при подтверждённой ошибке исчерпания квоты.
@@ -62,7 +69,9 @@
 - Документация и интерактивный гид на 16 языках (`docs/index.html`, `AllY-Guide.exe`, `docs/readme/*`, включая RTL для `ar`/`he`, и PDF `docs/README_AllY_v0.1.pdf`).
 - Изоляция локального моста (`127.0.0.1`, проверка `Host` и `x-dzhinni: 1`, `contextIsolation: true`, `sandbox: true`).
 
-[Unreleased]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.6...v0.1.7
+[0.1.6]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/AyarZero/ally-dzhinni/compare/v0.1.2...v0.1.3

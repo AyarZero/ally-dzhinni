@@ -8,7 +8,7 @@ import { taskBoardSnapshot, orderedQueue } from './task-board.mjs'
 import { defaultContextPolicy, normalizeContextPolicy } from './context-policy.mjs'
 import { defaultExecutorSettings, normalizeExecutorSettings, executorCatalog } from './executor-settings.mjs'
 import { AGY_DEFAULT_MODEL, AGY_CONTEXT_LIMIT, antigravityWindowTokens, readAntigravitySessionContext, resolveAntigravityModel, closeAntigravity } from './antigravity-cli.mjs'
-import { loadCachedModelCatalog, refreshModelCatalog } from './model-catalog.mjs'
+import { loadCachedModelCatalog, refreshModelCatalog, watchModelCatalog } from './model-catalog.mjs'
 import { claimBridgeGeneration } from './bridge-owner.mjs'
 import { isTokenator, tokenatorKey } from './tokenator.mjs'
 import { createNeuroTeam } from './neuro-team.mjs'
@@ -723,9 +723,12 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     }
   }, liveQuotaPollMs)
   liveQuotaTimer.unref()
-  if (turns === nativeLocalTurns && process.env.DZHINNI_NO_MODEL_DISCOVERY !== '1') {
-    void refreshModelCatalog({ storage, onUpdate: () => { if (!closed) emit() } }).catch(() => {})
-  }
+  const modelWatcher = turns === nativeLocalTurns && process.env.DZHINNI_NO_MODEL_DISCOVERY !== '1'
+    ? watchModelCatalog({ refresh: () => {
+      const env = codexAccounts.activeEnv()
+      return refreshModelCatalog({ storage, env, isCurrent: () => !closed && env.CODEX_HOME === codexAccounts.activeEnv().CODEX_HOME,
+        onUpdate: () => { if (!closed) emit() } })
+    } }) : null
   void refresh().then(() => { actions.warmStartup() })
   return { status, storage, enqueue, dispatchQueued: messageId => { receiptPending.delete(messageId); emit(); void pump() }, delivery, expedite, cancelTask, taskBoard, reorderTasks,
     claimDelegation: input => claimDelegation(core.store, input), finishDelegation: input => finishDelegation(core.store, input),
@@ -741,11 +744,16 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     hasDelegation: (taskId, digest) => hasDelegation(core.store, taskId, digest),
     compactContext: actions.compactContext, compactStatus: actions.compactStatus, drain: actions.drain, commands, tekst, settings, checkLogin, retry,
     feedback: actions.feedback, shiftState: actions.shiftInfo, releaseShift: actions.releaseShift, stop,
-    codexAccountAction: actions.codexAccountAction, setHelper: actions.setHelper, setWorkspace: actions.setWorkspace, workspaceStore,
+    codexAccountAction: async input => {
+      const result = await actions.codexAccountAction(input)
+      await modelWatcher?.refresh({ afterPending: true })
+      return result
+    }, setHelper: actions.setHelper, setWorkspace: actions.setWorkspace, workspaceStore,
     permission: async () => { throw new Error('Разрешения определяются настройками native CLI') },
     login: () => ({ ...status(), error: 'Вход выполняется штатной командой Codex или Claude Code на ноутбуке.' }),
     close: async () => {
       closed = true
+      modelWatcher?.close()
       clearTimeout(drainTimer); drainTimer = null; clearReconnect(); clearInterval(timer); clearInterval(quotaTimer); clearInterval(liveQuotaTimer)
       codexAccounts.close(); child?.kill()
       if (turns === nativeLocalTurns) closeAntigravity()

@@ -1,4 +1,8 @@
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
+
+if (process.isMainFrame && location.protocol === 'http:' && location.hostname === '127.0.0.1' && location.pathname === '/') {
+  contextBridge.exposeInMainWorld('allyDroppedPath', file => webUtils.getPathForFile(file))
+}
 
 // Окно узнаёт у программы, доступно ли обновление: у установленной AllY — да,
 // в режиме разработки обработчика нет, и кнопка остаётся скрытой.

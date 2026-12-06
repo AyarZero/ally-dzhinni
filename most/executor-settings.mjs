@@ -1,7 +1,7 @@
 // Per-executor model and reasoning preferences. Stored locally; no model call.
 import { TOKENATOR_RESERVE_DEFAULT } from './tokenator.mjs'
 import { getAntigravityCatalog, splitAntigravityModel } from './antigravity-cli.mjs'
-import { BASE_MODEL_OPTIONS, REASONING_OPTIONS, getModelOptions, getReasoningOptions } from './model-catalog.mjs'
+import { BASE_MODEL_OPTIONS, REASONING_OPTIONS, getModelOptions, getReasoningOptions, readCodexModelsFromCache } from './model-catalog.mjs'
 
 export const EXECUTORS = ['codex', 'claude', 'deepseek', 'tokenator', 'antigravity']
 const DEFAULT_MODEL = { tokenator: TOKENATOR_RESERVE_DEFAULT }
@@ -75,7 +75,15 @@ export function normalizeExecutorSettings(value, previous = defaultExecutorSetti
   return next
 }
 
-export function executorCatalog(settings) {
-  return EXECUTORS.map(id => ({ id, active: true, model: settings[id].model,
-    reasoning: settings[id].reasoning, models: getModelOptions(id), reasoningOptions: getReasoningOptions(id) }))
+export function executorCatalog(settings, { codexEnv } = {}) {
+  return EXECUTORS.map(id => {
+    const { model, reasoning } = settings[id]
+    let models = getModelOptions(id)
+    // Native metadata can refresh between bridge polls. Verify the missing selection in the same account.
+    if (id === 'codex' && codexEnv && model && !models.some(row => row.value === model)) {
+      const profileModels = readCodexModelsFromCache(codexEnv)
+      if (profileModels?.some(row => row.value === model)) models = profileModels
+    }
+    return { id, active: true, model, reasoning, models, reasoningOptions: getReasoningOptions(id) }
+  })
 }

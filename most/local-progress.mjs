@@ -60,6 +60,32 @@ export function localProgress({ core, ticket, now = Date.now, everyMs = 5000 }) 
       /Invoke-(?:RestMethod|WebRequest)\b/i.test(command) &&
       !/-Method\s+(?:Post|Put|Patch|Delete)\b|-Body\b|-OutFile\b|-InFile\b|\b(?:Set|New|Remove|Move|Copy|Start|Stop|Restart|Clear|Add|Out)-[A-Za-z]/i.test(command)
   }
+  // Native Codex transcripts may carry the shell argv instead of its command text.
+  function shellText(command) {
+    if (!Array.isArray(command)) return command
+    if (command.length !== 3 || command.some(arg => typeof arg !== 'string')) return null
+    return /(?:^|[\\/])(?:powershell|pwsh)(?:\.exe)?$/i.test(command[0]) && /^-(?:Command|c)$/i.test(command[1])
+      ? command[2] : null
+  }
+  // Search patterns are data: rg 'step < 4' does not redirect a file.
+  // Keep this exception narrow: no preprocessor, substitutions or shell operators.
+  function literalSearch(command) {
+    if (/[\r\n]/.test(command)) return false
+    const tokens = []
+    let rest = command.trim()
+    // Accept whole literal arguments only; shell concatenation and escaping can
+    // turn --pr'e' or --pr\e into the executable-preprocessor flag --pre.
+    const atom = /^(?:'[^'\r\n]*'|"[^"\\$`\r\n]*"|[\p{L}\p{N}_./:=,+-]+)(?=\s|$)/u
+    while (rest) {
+      const match = rest.match(atom)
+      if (!match) return false
+      const token = match[0]
+      tokens.push(/^["']/.test(token) ? token.slice(1, -1) : token)
+      rest = rest.slice(token.length).trimStart()
+    }
+    return /^(?:rg|grep)(?:\.exe)?$/i.test(tokens[0] || '') &&
+      !tokens.some(token => /^--pre(?:=|$)/i.test(token))
+  }
   // Why a failed call cannot leave changes behind; null means the outcome is unknown.
   function noEffect(name, command, text) {
     if (READ_TOOLS.includes(name)) return 'read'
@@ -68,13 +94,16 @@ export function localProgress({ core, ticket, now = Date.now, everyMs = 5000 }) 
     // A PreToolUse denial means the tool never ran — for PowerShell, Agent, Monitor as for Bash (
     // denials of non-Bash tools left turns «uncertain», and the conversation lost its session).
     if (HOOK_DENIAL.test(text)) return 'hook-denied'
+    command = shellText(command)
     if (!['Bash', 'PowerShell', 'run_command', 'command_execution'].includes(name) || typeof command !== 'string' || !command.trim()) return null
+    command = command.trim()
     const isPowerShell = name === 'PowerShell' || /(?:^|[;|&(]\s*)(?:powershell(?:\.exe)?|pwsh)\b/i.test(command) ||
       /\b(?:Get|Set|New|Remove|Out|Where|Select|ForEach|Write)-\w+/i.test(command)
     const isCmd = /\bcmd(?:\.exe)?\s+\/c\b/i.test(command)
     let cleanCmd = command.replace(/(?:^|\s)[12]?>&[12](?=\s|$|[|;&)'"])|(?:^|\s)[12]?>\s*\/dev\/null(?=\s|$|[|;&)'"])/gi, ' ')
     if (isPowerShell) cleanCmd = cleanCmd.replace(/(?:^|\s)[12]?>\s*\$null(?=\s|$|[|;&)'"])/gi, ' ')
     if (isCmd) cleanCmd = cleanCmd.replace(/(?:^|\s)[12]?>\s*nul(?=\s|$|[|;&)'"])/gi, ' ')
+    if (/^(?:rg|grep)(?:\.exe)?\s/i.test(cleanCmd)) return literalSearch(cleanCmd) ? 'command-read' : null
     if (WRITE_MARKS.test(cleanCmd) || WRITE_GIT.test(command)) return null
     const segments = cleanCmd.split(/\s*(?:&&|\|\||;|\n)\s*/).filter(Boolean)
     if (segments.every(segment => READ_COMMAND.test(segment))) {

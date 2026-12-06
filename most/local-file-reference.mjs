@@ -1,4 +1,4 @@
-// A reference grants access to one user-selected file; no copying or public download URL.
+// A reference points to one user-selected file or folder without uploading its contents.
 import { stat, realpath, open } from 'node:fs/promises'
 import { isAbsolute, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,13 +14,14 @@ export function localFileReferences({ pick = pickLocalFile, candidates = browser
     let path = String(input || '').trim().replace(/^"(.*)"$/s, '$1')
     if (/^file:/i.test(path)) { try { path = fileURLToPath(path) } catch { throw bad('Некорректная ссылка на файл') } }
     if (!isAbsolute(path) || /[\r\n\x00]/.test(path) || /^[/\\]{2}[?.]/.test(path))
-      throw bad('Укажи полный путь к файлу на этом компьютере, например D:\\APK\\Notion.apk')
+      throw bad('Укажи полный путь на этом компьютере, например D:\\Документы\\Проект')
     try {
       path = await realpath(path)
       const info = await stat(path)
-      if (!info.isFile()) throw bad('Выбери файл, а не папку')
+      if (info.isDirectory()) return { path, name: basename(path) || path, directory: true, size: 0 }
+      if (!info.isFile()) throw bad('Выбери файл или папку')
       return { path, name: basename(path), size: info.size, mtimeMs: info.mtimeMs }
-    } catch (error) { if (error.status) throw error; throw bad('Файл не найден или недоступен на компьютере') }
+    } catch (error) { if (error.status) throw error; throw bad('Файл или папка не найдены на компьютере') }
   }
   return {
     async create(data, { signal } = {}) {
@@ -41,13 +42,13 @@ export function localFileReferences({ pick = pickLocalFile, candidates = browser
         for(const candidate of paths){
           try {
             const info=await inspect(candidate)
-            if(info.size!==drop.size)continue
+            if(info.directory||info.size!==drop.size)continue
             if(await sampleHash(info.path,info.size)===data.sampleHash)matches.push(info.path)
           }catch{}
         }
         if(matches.length!==1)throw bad(matches.length?'Не удалось однозначно определить исходный путь. Перетащи файл ещё раз':'Не удалось получить путь файла из браузера. Перетащи файл ещё раз')
         path=matches[0]
-      } else path = data.pick === true ? await pick({ signal }) : data.path
+      } else path = data.pick === true ? await pick({ signal, directory: data.directory === true }) : data.path
       if (!path) return { ok: true, cancelled: true }
       const reference = { ...await inspect(path), id: randomBytes(24).toString('hex') }
       // Avoid an unbounded map without expiring a pending composer after a short pause.
@@ -62,7 +63,7 @@ export function localFileReferences({ pick = pickLocalFile, candidates = browser
         const grant = typeof id === 'string' && grants.get(id)
         if (!grant) throw bad('Ссылка на файл устарела — прикрепи файл по пути заново')
         const now = await inspect(grant.path)
-        if (now.path !== grant.path || now.size !== grant.size || now.mtimeMs !== grant.mtimeMs)
+        if (now.path !== grant.path || now.directory !== grant.directory || now.size !== grant.size || now.mtimeMs !== grant.mtimeMs)
           throw bad('Файл изменился после выбора — прикрепи его заново')
         result.push(now)
       }
@@ -84,22 +85,22 @@ async function sampleHash(path,size){
 }
 
 let choosing = false
-export async function pickLocalFile({ signal } = {}) {
-  if (process.platform !== 'win32') throw bad('Вставь полный путь к файлу: системный выбор доступен в Windows')
-  if (choosing) throw bad('Окно выбора файла уже открыто')
+export async function pickLocalFile({ signal, directory = false } = {}) {
+  if (process.platform !== 'win32') throw bad('Вставь полный путь: системный выбор доступен в Windows')
+  if (choosing) throw bad('Окно выбора уже открыто')
   choosing = true
   const script = `[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false)
 Add-Type -AssemblyName System.Windows.Forms
-$picker=New-Object System.Windows.Forms.OpenFileDialog
-$picker.Title='AllY — прикрепить файл без загрузки'
+$picker=New-Object System.Windows.Forms.${directory ? 'FolderBrowserDialog' : 'OpenFileDialog'}
+${directory ? "$picker.Description='AllY — прикрепить ссылку на папку'\n$picker.ShowNewFolderButton=$false" : `$picker.Title='AllY — прикрепить файл без загрузки'
 $picker.CheckFileExists=$true
-$picker.Multiselect=$false
+$picker.Multiselect=$false`}
 $owner=New-Object System.Windows.Forms.Form
 $owner.TopMost=$true
-try { if($picker.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK){[Console]::Write($picker.FileName)} }
+try { if($picker.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK){[Console]::Write($picker.${directory ? 'SelectedPath' : 'FileName'})} }
 finally { $picker.Dispose(); $owner.Dispose() }`
   try {
     return await new Promise((resolve, reject) => execFile('powershell.exe', ['-NoProfile', '-STA', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
-      { windowsHide: true, encoding: 'utf8', timeout: 300000, maxBuffer: 32768, signal }, (error, stdout) => error ? reject(bad('Не удалось выбрать файл. Вставь полный путь вручную')) : resolve(stdout.trim())))
+      { windowsHide: true, encoding: 'utf8', timeout: 300000, maxBuffer: 32768, signal }, (error, stdout) => error ? reject(bad('Не удалось открыть окно выбора. Вставь полный путь вручную')) : resolve(stdout.trim())))
   } finally { choosing = false }
 }

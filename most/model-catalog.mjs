@@ -91,6 +91,16 @@ function formatClaudeLabel(id) {
   return `${name} ${m[2]}.${m[3]}`
 }
 
+export function readCodexModelsFromCache(env = process.env, now = Date.now()) {
+  const home = env.CODEX_HOME || join(env.USERPROFILE || homedir(), '.codex')
+  try {
+    const raw = readFileSync(join(home, 'models_cache.json'), 'utf8')
+    const fetched = Date.parse(JSON.parse(raw).fetched_at)
+    if (!Number.isFinite(fetched) || fetched > now + 60000 || now - fetched > 24 * 60 * 60 * 1000) return null
+    return parseCodexModelsOutput(raw)
+  } catch { return null }
+}
+
 export function readClaudeModelsFromSettings(env = process.env) {
   const file = join(env.USERPROFILE || homedir(), '.claude', 'settings.json')
   if (!existsSync(file)) return null
@@ -194,7 +204,7 @@ export function loadCachedModelCatalog(storage) {
   return null
 }
 
-export async function refreshModelCatalog({ env = process.env, storage = null, onUpdate = null, run = execFileText } = {}) {
+export async function refreshModelCatalog({ env = process.env, storage = null, onUpdate = null, run = execFileText, isCurrent = () => true } = {}) {
   const prevSnapshot = JSON.stringify(liveCatalog)
   const next = {}
 
@@ -207,9 +217,13 @@ export async function refreshModelCatalog({ env = process.env, storage = null, o
   })()
 
   const codexTask = (async () => {
-    const [command, prefix] = codexCommand(env)
-    const out = await run(command, [...prefix, 'debug', 'models'], { env, windowsHide: true, timeout: 15000, maxBuffer: 8 * 1024 * 1024 })
-    const parsed = parseCodexModelsOutput(out)
+    let parsed = null
+    try {
+      const [command, prefix] = codexCommand(env)
+      const out = await run(command, [...prefix, 'debug', 'models'], { env, windowsHide: true, timeout: 15000, maxBuffer: 8 * 1024 * 1024 })
+      parsed = parseCodexModelsOutput(out)
+    } catch {}
+    parsed ||= readCodexModelsFromCache(env)
     if (parsed?.length) next.codex = parsed
   })()
 
@@ -223,6 +237,7 @@ export async function refreshModelCatalog({ env = process.env, storage = null, o
   if (tokModels?.length) next.tokenator = tokModels
 
   await Promise.allSettled([agyTask, codexTask])
+  if (!isCurrent()) return liveCatalog
   if (!Object.keys(next).length) return liveCatalog
 
   setLiveModelCatalog(next)
@@ -239,4 +254,19 @@ export async function refreshModelCatalog({ env = process.env, storage = null, o
     try { onUpdate(liveCatalog) } catch {}
   }
   return liveCatalog
+}
+
+// Metadata discovery only: never starts a model turn. One refresh at a time.
+export function watchModelCatalog({ refresh, everyMs = 300000, timers = globalThis }) {
+  let pending = null, closed = false
+  const update = ({ afterPending = false } = {}) => {
+    if (closed) return Promise.resolve()
+    if (pending && afterPending) return pending.then(() => update())
+    if (!pending) pending = Promise.resolve().then(refresh).catch(() => {}).finally(() => { pending = null })
+    return pending
+  }
+  const timer = timers.setInterval(update, everyMs)
+  timer.unref?.()
+  void update()
+  return { refresh: update, close: () => { closed = true; timers.clearInterval(timer) } }
 }

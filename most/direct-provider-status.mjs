@@ -78,7 +78,7 @@ export function providerStatus({
     parked: saved.queue.filter(item => item.state === 'parked').length,
     needsReview: saved.queue.filter(item => item.state === 'uncertain').length,
     paused, error, waiting: compacting ? (executor === 'antigravity' ? 'Готовлю новую сессию с переносом контекста' : 'Сжимаю контекст текущей сессии') : compactWait?.message || waiting, task,
-    executorSettings: saved.executorSettings, executorCatalog: executorCatalog(saved.executorSettings).filter(row => !PARKED.has(row.id)),
+    executorSettings: saved.executorSettings, executorCatalog: executorCatalog(saved.executorSettings, { codexEnv: codexAccounts.activeEnv() }).filter(row => !PARKED.has(row.id)),
     context: executor === 'claude' ? claudeMeasured ?? unknownContext() : executor === 'antigravity' ? antigravityMeasured : null,
     deepseekUsage: { ...enrichDeepseekUsage(saved.deepseekUsage || null), ...(saved.deepseekSession?.active && Number.isFinite(saved.deepseekSession.totalCny) ? { session_total_cny: saved.deepseekSession.totalCny, session_turns: saved.deepseekSession.turns } : {}) },
     antigravityContext: antigravityMeasured, antigravityContextLimit: AGY_CONTEXT_LIMIT, contextPolicy: saved.contextPolicy,

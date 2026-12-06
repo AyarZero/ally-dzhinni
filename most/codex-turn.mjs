@@ -5,10 +5,11 @@ const itemTypes = { agentMessage: 'agent_message', commandExecution: 'command_ex
   fileChange: 'file_change', mcpToolCall: 'mcp_tool_call', reasoning: 'reasoning' }
 
 export function codexTurn({ prompt, cwd, thread, images = [], readOnly = false, model, reasoning = null, env,
-  onEvent = () => {}, onChild = () => {}, timeout = null, rpcFactory = codexLive }) {
+  onEvent = () => {}, onChild = () => {}, onText, ephemeral = false, timeout = null, rpcFactory = codexLive }) {
   return new Promise((resolve, reject) => {
     let rpc, threadId = thread, turnId = null, terminal = false, failure = null, usage = {}, usageBase = null, context = null, compacted = false
     const replies = new Map()
+    const streaming = new Set()
     // No clock by default; only an explicit one.
     const timer = timeout > 0 ? setTimeout(() => finish(new Error('Codex не ответил вовремя')), timeout) : null
     let child = null
@@ -39,6 +40,10 @@ export function codexTurn({ prompt, cwd, thread, images = [], readOnly = false, 
         onEvent({ type: 'local.input_ready' })
       }
       if (params.turnId && turnId && params.turnId !== turnId) return
+      if (onText && method === 'item/started' && params.item?.type === 'agentMessage' && params.item.phase === 'final_answer')
+        streaming.add(params.item.id)
+      if (onText && method === 'item/agentMessage/delta' && streaming.has(params.itemId) && typeof params.delta === 'string')
+        onText(params.delta)
       if (method === 'thread/compacted' || (method === 'item/completed' && params.item?.type === 'contextCompaction')) compacted = true
       if (['item/started', 'item/completed'].includes(method)) {
         const raw = params.item, type = itemTypes[raw?.type]
@@ -97,7 +102,7 @@ export function codexTurn({ prompt, cwd, thread, images = [], readOnly = false, 
       onChild(child)
       void (async () => {
         const started = await rpc.request(thread ? 'thread/resume' : 'thread/start', {
-          ...(thread && { threadId: thread }), cwd, model,
+          ...(thread ? { threadId: thread } : ephemeral ? { ephemeral: true } : {}), cwd, model,
           sandbox: readOnly ? 'read-only' : 'danger-full-access', approvalPolicy: 'never' })
         threadId = started.thread.id
         onEvent({ type: 'thread.started', thread_id: threadId })

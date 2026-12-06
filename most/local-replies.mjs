@@ -125,6 +125,12 @@ export function localReplies({ say, onHold = () => {}, onOcenka = () => {}, file
     }
     return send(message)
   }
+  function lastAddressedToSend() {
+    const index = messages.findLastIndex(message => message.addressedHeld)
+    if (index < 0 || !messages[index].held || messages.slice(index + 1).some(message =>
+      message.phase && message.phase !== 'commentary' && !message.held)) return null
+    return messages[index]
+  }
   function flushSubturn(value) {
     const cleaned = cut(value)
     const normalized = typeof cleaned === 'string' ? (limitPoRusski(cleaned) ?? cleaned) : ''
@@ -146,7 +152,7 @@ export function localReplies({ say, onHold = () => {}, onOcenka = () => {}, file
       delivered = send(messages.at(-1))
     }
     if (!delivered) {
-      const lastAddressed = messages.findLast(message => message.addressedHeld && message.held)
+      const lastAddressed = lastAddressedToSend()
       if (lastAddressed) delivered = send(lastAddressed)
     }
     if (text) subturnFinals.push(text)
@@ -167,7 +173,7 @@ export function localReplies({ say, onHold = () => {}, onOcenka = () => {}, file
     // Neither should create a second bubble containing the whole conversation with ourselves.
     if (text && !alreadySubturns && !messages.some(message => message.text === text) && !consolidatedOf(text, messages) && !consolidatedOf(text, finalList)) {
       const remainder = stripJoinedPrefix(text, messages)
-      publish(remainder)
+      publish(remainder, null, 'final')
     } else if (messages.at(-1)?.held) {
       // The turn ended on a held message: that is the answer. Deliver it, marked, not lose it.
       send(messages.at(-1))
@@ -175,7 +181,7 @@ export function localReplies({ say, onHold = () => {}, onOcenka = () => {}, file
     // держанное «пользователь, …» терялось, если итог хода совпал с более поздней репликой. Выпускаем
     // последнее держанное обращение (свежая переписка ответа), если его нет в итоге. Ранние переписки им же заменены,
     // их не выпускаем — иначе вернутся «три ответа» ; английские реплики держит сторож языка — тоже не выпускаем.
-    const lastAddressed = messages.findLast(message => message.addressedHeld)
+    const lastAddressed = lastAddressedToSend()
     if (lastAddressed?.held && !(text && text.includes(lastAddressed.text))) send(lastAddressed)
     return flush()
   }

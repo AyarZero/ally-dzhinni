@@ -32,7 +32,7 @@ export function startCodex(args, options = {}) {
   return spawn(command, [...prefix, ...args], { windowsHide: true, ...options, shell: false })
 }
 
-export function codexExec({ prompt, cwd, thread, images = [], onEvent = () => {}, onChild = () => {}, timeout = null, readOnly = false, sandboxMode = null, model, env }) {
+export function codexExec({ prompt, cwd, thread, images = [], onEvent = () => {}, onChild = () => {}, timeout = null, readOnly = false, sandboxMode = null, model, reasoning, env }) {
   const ALLOWED_SANDBOX = ['read-only', 'workspace-write', 'danger-full-access']
   if (sandboxMode !== null && !ALLOWED_SANDBOX.includes(sandboxMode)) {
     return Promise.reject(new Error('Codex: недопустимый режим песочницы'))
@@ -41,6 +41,7 @@ export function codexExec({ prompt, cwd, thread, images = [], onEvent = () => {}
   return new Promise((resolve, reject) => {
     const args = ['exec', ...(thread ? ['resume', thread] : []), '--json',
       '-c', `sandbox_mode="${effectiveSandbox}"`, '-c', 'approval_policy="never"',
+      ...(reasoning ? ['-c', `model_reasoning_effort=${JSON.stringify(reasoning)}`] : []),
       '--skip-git-repo-check', ...(model ? ['--model', model] : []), ...images.flatMap(file => ['--image', file]), '-']
     let child
     try { child = startCodex(args, { cwd, ...(env && { env }) }) } catch (error) { reject(error); return }

@@ -238,7 +238,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/okno.js') {
       res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' })
-      const scripts = await Promise.all(['okno-motion.js', 'chat-render.js', 'okno.js', 'okno-core.js'].map(name => readFile(join(HERE, name), 'utf8')))
+      const scripts = await Promise.all(['okno-motion.js', 'chat-render.js', 'okno.js', 'okno-layout.js', 'okno-core.js'].map(name => readFile(join(HERE, name), 'utf8')))
       return res.end(scripts.join('\n'))
     }
     if (req.method === 'GET' && url.pathname === '/okno-otzyvy.js') {
@@ -548,7 +548,7 @@ const server = http.createServer(async (req, res) => {
         const viewNote = formatViewContext(data.viewContext)
         const content = (files.length
           ? `${text}\n\nВложения из окна (открой их Read):\n${files.map((n) => join(FILES, n)).join('\n')}`.trim()
-          : text) + (localFiles.length ? '\n\nЛокальные файлы, которыми пользователь поделился по пути (без загрузки; читай с диска):\n' + localFiles.map(f => JSON.stringify({ path: f.path, name: f.name, size: f.size })).join('\n') : '') + pamyatka + viewNote
+          : text) + (localFiles.length ? '\n\nЛокальные вложения пользователя (без загрузки; доступны с диска):\n' + localFiles.map(f => JSON.stringify({ path: f.path, name: f.name, ...(f.directory ? { directory: true } : { size: f.size }) })).join('\n') : '') + pamyatka + viewNote
         let receipt
         if (provider) receipt = await provider.enqueue(content, files.filter(name => /\.(png|jpe?g|webp|gif|bmp)$/i.test(name)).map(name => join(FILES, name)),
           provider.status().provider === 'direct' ? { ...data.taskContext, clientMessageId: answer?.question.id ?? data.clientMessageId,
@@ -568,7 +568,7 @@ const server = http.createServer(async (req, res) => {
         // id телефона помнит сам мост — иначе при поставщике не-direct (его проверка
         // контекста чужих полей не берёт) запись шла без clientMessageId и пузырь «жду» на телефоне не снимался.
         const clientMessageId = answer?.question.id ?? data.clientMessageId
-        const historyText = text + (localFiles.length ? '\n\n' + localFiles.map(f => `Файл на компьютере (без загрузки): ${f.name} · ${f.size} байт\n\`${f.path}\``).join('\n') : '')
+        const historyText = text + (localFiles.length ? '\n\n' + localFiles.map(f => (f.directory ? `Папка на компьютере (без загрузки): ${f.name}` : `Файл на компьютере (без загрузки): ${f.name} · ${f.size} байт`) + `\n\`${f.path}\``).join('\n') : '')
         try {
           await remember('ty', historyText, files, null, { sentAt, clientMessageId, ...receipt, ...(receipt?.clientMessageId ? {} : { clientMessageId }) })
           if (vOtv) vOtv.otvechen = Date.now()
