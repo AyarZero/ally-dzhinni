@@ -9,6 +9,7 @@ import { subscriptionEnv } from './local-executor-probes.mjs'
 import { engineDataDirectory } from './helper-policy.mjs'
 
 const VALID_IDS = ['primary', 'secondary']
+const AUTO_SWITCH_FRESH_MS = 2 * 60 * 1000
 
 function safeWriteJson(file, data) {
   const tmp = file + '.tmp'
@@ -82,6 +83,10 @@ export function createCodexAccounts({ storage = engineDataDirectory(), repo, quo
     return envFor(state.active, baseEnv)
   }
 
+  function activeHome() {
+    return find(state.active)?.home || null
+  }
+
   function addSecondary() {
     const slot = state.accounts.find(a => !a.added)
     if (slot) {
@@ -115,6 +120,27 @@ export function createCodexAccounts({ storage = engineDataDirectory(), repo, quo
     save()
     onUpdate()
     return { changed, snapshot: snapshot() }
+  }
+
+  // Account failover requires a confirmed quota and a separate, available login.
+  function autoSelect({ now = Date.now(), maxAgeMs = AUTO_SWITCH_FRESH_MS } = {}) {
+    const added = state.accounts.filter(a => a.added)
+    if (added.length < 2) return { changed: false, reason: 'single' }
+    const fresh = id => {
+      const row = cache[id]
+      return Boolean(row) && Number.isFinite(row.observedAt) && now - row.observedAt >= 0 && now - row.observedAt <= maxAgeMs
+    }
+    const current = cache[state.active]
+    if (!find(state.active) || !current || !fresh(state.active)) return { changed: false, reason: 'active_unknown' }
+    if (current.quota?.state !== 'exhausted') return { changed: false, reason: 'active_ok' }
+    const candidate = added.find(acc => acc.id !== state.active && acc.home !== find(state.active).home && fresh(acc.id) &&
+      !loginChildren[acc.id] && !logoutChildren.has(acc.id) && !resetting.has(acc.id) &&
+      cache[acc.id]?.authenticated === true && cache[acc.id]?.quota?.state === 'available' &&
+      current.duplicateOf !== acc.id && !cache[acc.id]?.duplicateOf)
+    if (!candidate) return { changed: false, reason: 'no_candidate' }
+    const from = state.active
+    select(candidate.id)
+    return { changed: true, from, to: candidate.id, reason: 'switched' }
   }
 
   function rename(id, nick) {
@@ -166,6 +192,17 @@ export function createCodexAccounts({ storage = engineDataDirectory(), repo, quo
   }
   const probeAll = () => probeAccounts(state.accounts.filter(a => a.added))
   const probeActive = () => probeAccounts(state.accounts.filter(a => a.added && a.id === state.active && !resetting.has(a.id)))
+
+  let lastAutoProbeAt = 0
+  async function refreshForAutoSwitch(rejectedAt) {
+    const now = Date.now()
+    const active = cache[state.active]
+    const fresh = state.accounts.filter(account => account.added).every(({ id }) => now - cache[id]?.observedAt < 30000)
+    if (fresh && active?.quota?.state === 'exhausted') return
+    if (lastAutoProbeAt >= rejectedAt && now - lastAutoProbeAt < 15000) return
+    lastAutoProbeAt = now
+    await probeAll()
+  }
 
   async function redeemReset(id, creditId) {
     if (!resetFn || !find(id)?.added || !creditId || resetting.has(id) || loginChildren[id]) {
@@ -290,5 +327,5 @@ export function createCodexAccounts({ storage = engineDataDirectory(), repo, quo
     for (const child of Object.values(loginChildren)) { try { child.kill() } catch {} }
   }
 
-  return { hasSecondary, envFor, activeEnv, addSecondary, disconnect, select, rename, probeAll, probeActive, redeemReset, startLogin, snapshot, close }
+  return { hasSecondary, envFor, activeEnv, activeHome, autoSelect, refreshForAutoSwitch, addSecondary, disconnect, select, rename, probeAll, probeActive, redeemReset, startLogin, snapshot, close }
 }

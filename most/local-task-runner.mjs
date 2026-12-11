@@ -680,7 +680,9 @@ export async function runLocalTask({ repo, workspace = repo, storage, core, item
         hod({ text: 'Не удалось записать завершение попытки: ' + failure.message, at: Date.now() })
         return null
       })
-    if (!item.ownerInterrupted && ['quota_exhausted', 'rate_limited'].includes(failure?.kind)) {
+    const limited = !item.ownerInterrupted && ['quota_exhausted', 'rate_limited'].includes(failure?.kind)
+    let snapshotSaved = false
+    if (limited) {
       const snap = await writeQuotaHandoffSnapshot({
         repo,
         workspace: activeWorkspace,
@@ -699,20 +701,30 @@ export async function runLocalTask({ repo, workspace = repo, storage, core, item
         return null
       })
       if (snap?.written) {
+        snapshotSaved = true
         hod({ text: `Автоснимок при лимите сохранён в ${snap.path}`, at: Date.now() })
       }
+    }
+    const antigravityLimited = executor === 'antigravity' && limited
+    if (antigravityLimited && !replyDelivered) {
+      try {
+        await replies.flush().catch(() => {})
+        await say(interruptedNotice({ executor, failure, handoff: result?.action === 'handoff', snapshotSaved }))
+        if (result?.action === 'handoff') saved.limitNotice = { itemId: item.id, at: Date.now() }
+      } catch (notice) { hod({ text: 'Сообщение об обрыве хода не доставлено: ' + notice.message, at: Date.now() }) }
     }
     if (result?.action === 'handoff') {
       item.taskId = ticket.taskId; delete item.ticket; item.state = 'prepared'
       return { ok: false, handoff: true }
     }
     await journal.safeRecord({ ...base(), event_type: 'task.finished', message_id: item.id, status: 'uncertain', outcome: 'uncertain' })
-    if (!item.ownerInterrupted && (executor === 'codex' || !!quotaStallAbort || adapterFailureKind !== 'quota_exhausted') && !replyDelivered) {
+    if (!antigravityLimited && !item.ownerInterrupted && (executor === 'codex' || !!quotaStallAbort || adapterFailureKind !== 'quota_exhausted') && !replyDelivered) {
       try {
         await say(interruptedNotice({ executor, message: String(error?.message || ''), failure,
           sameSession: (clockStopped || !!quotaStallAbort) && sessionOnDisk, quotaWindows: quotaStallAbort?.windows || quotaWindows }))
       } catch (notice) { hod({ text: 'Сообщение об обрыве хода не доставлено: ' + notice.message, at: Date.now() }) }
     }
+    if (antigravityLimited) return { ok: false, error: 'Antigravity остановился по лимиту. Нужна сверка результата попытки.' }
     return { ok: false, error: (replyDelivered ? 'Ответ доставлен. ' : '') + error.message + '. Нужна сверка; повтор этого сообщения отключён, очередь продолжается.' }
   } finally {
     if (watchdog) clearTimeout(watchdog)

@@ -91,6 +91,7 @@ export function resolvedBlock(block, sample) {
   if (block.kind === 'quota' && sample.executor === 'claude') {
     return positive(block.until) ? sample.observedAt >= block.until : sample.observedAt >= block.at + 5 * 3600000
   }
+  if (block.kind === 'quota' && sample.executor === 'antigravity' && positive(block.until) && sample.observedAt < block.until) return false
   return block.kind === 'quota' && sample.quota.state === 'available' && ['codex', 'antigravity'].includes(sample.executor) && sample.modelAvailable
 }
 
@@ -120,6 +121,9 @@ export function eligibility(record, { now = Date.now(), maxAgeMs = MAX_AGE_MS, i
   }
   if (sample.executor === 'codex' && (!sample.modelAvailable || sample.quota.state !== 'available')) {
     return { eligible: false, reason: sample.modelAvailable ? 'quota_unknown' : 'model_unavailable', quota: sample.quota.state }
+  }
+  if (sample.executor === 'antigravity' && (!sample.modelAvailable || sample.reason === 'agy_models_checked_quota_unknown')) {
+    return { eligible: false, reason: 'model_unavailable', quota: sample.quota.state }
   }
   return { eligible: true, reason: sample.quota.state === 'unknown' ? 'logged_in_quota_unknown' : 'metadata_available', quota: sample.quota.state }
 }

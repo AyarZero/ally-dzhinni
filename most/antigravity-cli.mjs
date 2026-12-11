@@ -363,9 +363,15 @@ export function antigravityArgs({ thread = null, model = AGY_DEFAULT_MODEL, reas
 }
 
 // Квоты и auth не выводятся из произвольного текста модели.
-export function antigravityFailure({ status, error_code } = {}) {
+export function antigravityFailure({ status, error_code, short_error = '' } = {}, now = Date.now()) {
   if (status === 'UNAUTHENTICATED' || error_code === 401) return { kind: 'authentication', status: 401 }
-  if (status === 'RESOURCE_EXHAUSTED' || error_code === 429) return { kind: 'rate_limited', status: 429 }
+  if (status === 'RESOURCE_EXHAUSTED' || error_code === 429) {
+    if (!/\bIndividual quota reached\b/i.test(short_error)) return { kind: 'rate_limited', status: 429 }
+    const duration = /\bResets in\s+(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m\s*)?(?:(\d+)s\b)?/i.exec(short_error)
+    const seconds = duration ? [86400, 3600, 60, 1].reduce((sum, unit, index) => sum + Number(duration[index + 1] || 0) * unit, 0) : 0
+    const at = now + seconds * 1000
+    return { kind: 'quota_exhausted', status: 429, resetAt: seconds > 0 && Number.isSafeInteger(at) && at <= 8.64e15 ? at : null }
+  }
   return { kind: 'transport_unknown' }
 }
 
@@ -706,14 +712,24 @@ export function antigravityStatus({ model = AGY_DEFAULT_MODEL, env = process.env
     let exe, childEnv
     try { exe = antigravityCommand(env); childEnv = antigravityEnv(env) }
     catch { resolve({ installed: false, authenticated: false, quota: { state: 'unknown', windows: [] }, quotaGroups: [] }); return }
-    run(exe,['-p','/quota','--output-format','stream-json'],{ env:childEnv, windowsHide:true, timeout:20000, maxBuffer:128000 },(qErr,qOut) => {
+    run(exe,['-p','/quota','--output-format','stream-json'],{ env:childEnv, windowsHide:true, timeout:20000, maxBuffer:128000 },(qErr,qOut,qStderr) => {
+      const regionDenied = [qOut, qStderr, qErr?.message].some(output =>
+        /eligibility check failed[^\r\n]*not (?:currently )?available in your location/i.test(output || ''))
+      if (regionDenied) {
+        if (metadata?.key === key) metadata = null
+        resolve({ installed: true, authenticated: false, accessConfirmed: false,
+          quota: { state: 'unknown', windows: [] }, quotaGroups: [], reason: 'agy_region_ineligible' })
+        return
+      }
       const parsed = !qErr && parseAntigravityQuota(qOut, model)
       if (parsed) {
-        const value = { installed: true, authenticated: true, quota: parsed.quota, quotaGroups: parsed.groups }
+        const value = { installed: true, authenticated: true, accessConfirmed: true, quota: parsed.quota, quotaGroups: parsed.groups }
         metadata = { at: clock(), key, value }; resolve(value); return
       }
+      if (metadata?.key === key) metadata = null
       run(exe,['models'],{ env:childEnv, windowsHide:true, timeout:20000, maxBuffer:64000 },(error,out) => {
-        const value = { installed:true, authenticated:!error && /^gemini-[^\t\r\n]+\t/m.test(out || ''), quota:{ state:'unknown', windows:[] }, quotaGroups:[] }
+        const value = { installed:true, authenticated:!error && /^gemini-[^\t\r\n]+\t/m.test(out || ''),
+          accessConfirmed:false, quota:{ state:'unknown', windows:[] }, quotaGroups:[] }
         if (value.authenticated) metadata = { at:clock(), key, value }
         resolve(value)
       })

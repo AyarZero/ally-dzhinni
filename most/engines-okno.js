@@ -1,7 +1,7 @@
 // Executor controls live inside the window; starting Dzhinni needs no provider dialog.
 (() => {
   const get = id => document.getElementById(id)
-  const names = { direct: 'Джинни', codex: 'Codex', claude: 'Claude Code', deepseek: 'DeepSeek Harness', antigravity: 'Antigravity', tokenator: 'Запасной · Агрегатор (когда у всех кончились лимиты)' }
+  const names = { direct: 'Джинни', codex: 'Codex', claude: 'Claude Code', deepseek: 'DeepSeek Harness', antigravity: 'Antigravity', tokenator: 'Агрегатор · помощница' }
   let current, initialized = false, timer, saving = false, catalog = []
   let chromeOrigin = null, chromeProfile = false, chromeConnected = false, chromeCode = '', chromeNote = '', chromeOpen = false
   let chromeRequest = false
@@ -82,7 +82,7 @@
     const selector = document.createElement('div')
     selector.id = 'directEngineControls'
     selector.hidden = true
-    selector.innerHTML = `<hr><div class="controls"><label>Главная нейросеть <select id="executorChoice"><option value="codex">Codex · без автозамены</option><option value="claude">Claude Code · без автозамены</option><option value="deepseek">DeepSeek Harness · без автозамены</option><option value="auto">Авто · по доступности</option></select></label><button class="hb" id="executorApply">Назначить главной</button></div><small id="executorSelection" role="status" aria-live="polite"></small><small>«Авто»: по порядку доступности, без лимитов — следующий, у всех нет — запасной агрегатор (модель ниже). Ручной выбор сохраняется для следующих задач; если выбранная недоступна, очередь ждёт. Разовое назначение: «claude: …», «codex: …», «deepseek: …» или «agy: …».</small><div id="executorModels" hidden></div><small id="engineShift" role="status" aria-live="polite"></small><div class="controls"><button class="hb" id="shiftRelease">Снять чужую смену</button></div>`
+    selector.innerHTML = `<hr><div class="controls"><label>Главная нейросеть <select id="executorChoice"><option value="codex">Codex · без автозамены</option><option value="claude">Claude Code · без автозамены</option><option value="antigravity">Antigravity · без автозамены</option><option value="deepseek">DeepSeek Harness · без автозамены</option><option value="auto">Авто · по доступности</option></select></label><button class="hb" id="executorApply">Назначить главной</button></div><small id="executorSelection" role="status" aria-live="polite"></small><small>«Авто»: берёт первую доступную нейросеть по указанному порядку. Если все недоступны, сообщение остаётся в очереди. Ручной выбор сохраняется для следующих задач; если выбранная недоступна, очередь ждёт. Разовое назначение: «claude: …», «codex: …», «deepseek: …» или «agy: …».</small><div id="executorModels" hidden></div><small id="engineShift" role="status" aria-live="polite"></small><div class="controls"><button class="hb" id="shiftRelease">Снять чужую смену</button></div>`
     get('codexBar').append(selector)
     const agyOption=document.createElement('option');agyOption.value='antigravity';agyOption.textContent='Antigravity · без автозамены';get('executorChoice').append(agyOption)
     get('executorApply').onclick = async () => {
@@ -197,7 +197,7 @@
     }
     if (document.activeElement !== get('engineChoice')) get('engineChoice').value = engine
     get('providerName').textContent = 'работает на ' + name
-    get('q').placeholder = 'Напиши Джинни — сообщение уйдёт в твою сессию ' + name
+    get('q').placeholder = name ? 'Напиши Джинни — сообщение уйдёт в твою сессию ' + name : 'Напиши Джинни'
     get('tLink').textContent = ''; get('tLink').hidden = true
     const resume = p.autoResumeAt ? ' · авто-возврат в ' + new Date(p.autoResumeAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : ''
     get('codexStatus').textContent = (engine === 'claude' ? 'Канал Claude Code' : !p.installed ? name + ' недоступен' : !p.authenticated ? 'Нужен вход в ' + name : p.error ? 'Требуется внимание' : p.busy ? name + ' работает' : name + ' готова к работе') + resume
@@ -237,7 +237,26 @@
   }
   const catalogRow=id=>catalog.find(row=>row.id===id)||null
   function modelOf(executor){const row=catalogRow(executor);return row?.model||''}
-  function modelLabel(executor,value){const item=(catalogRow(executor)?.models||[]).find(model=>model.value===value);const raw=item?.label||value;return isUserInterface()?String(raw).replace(/^Агрегатор · /,'Агрегатор · '):raw}
+  function resolveCatalogModel(executor,value){
+    const raw=String(value||'')
+    const list=catalogRow(executor)?.models||[]
+    const exact=list.find(model=>model.value===raw)
+    if(exact)return {item:exact,value:exact.value,depth:''}
+    if(executor==='antigravity'){
+      const variantMatch=/^(.+)-(low|medium|high|xhigh)$/.exec(raw)
+      if(variantMatch){
+        const base=list.find(model=>model.value===variantMatch[1])
+        if(base)return {item:base,value:base.value,depth:variantMatch[2]}
+      }
+      const byVariant=list.find(model=>Object.values(model.variants||{}).includes(raw))
+      if(byVariant){
+        const entry=Object.entries(byVariant.variants||{}).find(([,id])=>id===raw)
+        return {item:byVariant,value:byVariant.value,depth:entry?.[0]||''}
+      }
+    }
+    return {item:null,value:raw,depth:''}
+  }
+  function modelLabel(executor,value){const resolved=resolveCatalogModel(executor,value);const raw=resolved.item?.label||resolved.value;return isUserInterface()?String(raw).replace(/^Агрегатор · /,'Агрегатор · '):raw}
   function chosenNet(p){
     const mode=p?.selection?.mode||'auto'
     if(mode==='claude'&&String(modelOf('claude')).startsWith('tokenator:'))return 'tokenator'
@@ -256,7 +275,7 @@
     return levels.includes('medium')?'medium':levels[0]
   }
   function netNote(id){
-    if(id==='auto')return isUserInterface()?'Сама выбирает доступную: Claude → Codex → DeepSeek → Агрегатор':'Сама выбирает доступную: Claude → Codex → DeepSeek → Агрегатор'
+    if(id==='auto')return (sheetProvider?.selection?.autoOrder||[]).map(netTitle).filter(Boolean).join(' → ') || 'Выбирает доступную нейросеть'
     if(id==='tokenator'){
       const raw=String(modelOf('claude')).startsWith('tokenator:')?modelOf('claude'):modelOf('tokenator')
       const value=effectiveModel('tokenator',raw,catalogRow('claude')?.models)
@@ -317,12 +336,13 @@
     const activeExecutor=active==='tokenator'?'claude':active
     const taskModel=typeof p.task?.model==='string'?p.task.model:p.task?.model?.id
     const rawModel=p.busy&&taskModel?taskModel:modelOf(activeExecutor)
-    const displayedModel=active==='auto'?'':effectiveModel(active,rawModel,catalogRow(activeExecutor)?.models)
+    const parsedModel=resolveCatalogModel(activeExecutor,rawModel)
+    const displayedModel=active==='auto'?'':effectiveModel(active,parsedModel.value,catalogRow(activeExecutor)?.models)
     const labelBase=active==='auto'?'Авто':netTitle(active)
     const activeCodexAcc=active==='codex'&&p.codexAccounts?.multi?(p.codexAccounts.accounts||[]).find(a=>a.active):null
     const activeCodexNick=activeCodexAcc?codexAccountTitle(activeCodexAcc):''
     const label=activeCodexNick?`${labelBase} (${activeCodexNick})`:labelBase
-    const depth=active==='tokenator'||active==='auto'?'':effectiveDepth(allowedDepths(activeExecutor,displayedModel||null),currentDepth(activeExecutor))
+    const depth=active==='tokenator'||active==='auto'?'':effectiveDepth(allowedDepths(activeExecutor,displayedModel||null),parsedModel.depth||currentDepth(activeExecutor))
     const fullName=[label,displayedModel?modelLabel(activeExecutor,displayedModel):'',depth?depthTitle(depth):''].filter(Boolean).join(' · ')
     button.textContent=fullName+' ▾'
     button.setAttribute('aria-label','Сейчас: '+fullName+'. Выбрать нейросеть и модель')
@@ -357,9 +377,9 @@
       const login=window.codexAccountLoginFeedback(acc);
       const twin=acc.duplicateOf?(accounts.find(item=>item.id===acc.duplicateOf)?.nick||acc.duplicateOf):'';
       const metadata=[acc.authenticated===false?'Нужен вход':acc.authenticated===true?'Вход выполнен':'Вход ещё не проверен',
-        twin?`Тот же аккаунт, что и «${twin}»`:'',acc.email||acc.planType].filter(Boolean).join(' · ');
+        twin?`Тот же аккаунт, что и «${twin}», — второго лимита не даёт`:'',acc.email||acc.planType].filter(Boolean).join(' · ');
       return `<section class="es-account" aria-label="${name}">
-       <div class="es-account-title"><strong>${name}</strong>${p.selection?.mode==='codex'&&acc.active?'<span class="es-account-label">Сейчас используется</span>':''}</div>
+       <div class="es-account-title"><strong>${name}</strong>${acc.active&&p.selection?.mode==='codex'?'<span class="es-account-label">Сейчас используется</span>':acc.active&&p.selection?.mode==='auto'?'<span class="es-account-label">Аккаунт для «Авто»</span>':''}</div>
        <div class="es-account-meta">${esc(metadata)}</div>
        ${acc.authenticated===false||twin?'':helperQuotaMeters(helperQuotaRows(acc.quota))}
        <label class="es-account-label" for="es-account-nick-${id}">Название аккаунта</label>
@@ -378,7 +398,8 @@
     if(accountEngine==='codex'){
       if(!p.codexAccounts)return '<div class="es-account-meta">Жду данные об аккаунтах Codex с компьютера.</div>';
       const add=p.codexAccounts.multi?'':'<div class="es-account-actions"><button type="button" class="helper-primary" data-codex-act="add">+ Подключить аккаунт</button></div>';
-      return add+codexAccountsHTML(p)+`<details class="es-account" data-chrome-panel ${chromeOpen?'open':''}>
+      const autoHint=p.codexAccounts.multi?'<p class="es-account-meta">В режиме «Авто» Codex при исчерпании лимита проверяет второй аккаунт перед переходом к следующей нейросети.</p>':'';
+      return add+autoHint+codexAccountsHTML(p)+`<details class="es-account" data-chrome-panel ${chromeOpen?'open':''}>
         <summary><strong>Браузер Chrome</strong></summary>
         <p class="es-account-meta" data-chrome-status role="status"></p>
         <p class="es-account-meta" data-chrome-hint>В расширении «AllY — вкладка Chrome» можно один раз подключить все сайты текущего профиля.</p>
@@ -510,7 +531,7 @@
     const list=[]
     if(accountsOnly)list.push(providerAccountsHTML(p))
     else if(sheetNet===null){
-      for(const [id] of NET_ROWS)list.push(rowHtml(netTitle(id),'',id===chosen?'tick':'arrow','data-net="'+id+'"',id))
+      for(const [id] of NET_ROWS.filter(([id])=>id!=='tokenator'))list.push(rowHtml(netTitle(id),id==='auto'?netNote(id):'',id===chosen?'tick':id==='auto'?'':'arrow','data-net="'+id+'" aria-pressed="'+(id===chosen)+'"',id))
       list.push(rowHtml('Подключить нейросети','','arrow','data-onboard="1"'))
     }else{
       const net=sheetNet,executor=net==='tokenator'?'claude':net,tok=net==='tokenator'
@@ -619,7 +640,10 @@
   async function pickNet(id){
     if(!sheetProvider)return
     if(saving)return
-    if(id==='auto'){if(await saveSheet({mode:'auto'}))sheet.close();return}
+    if(id==='auto'){
+      if(await saveSheet({mode:'auto'}))sheet.querySelector('button[data-net="auto"]')?.focus({preventScroll:true})
+      return
+    }
     sheetNet=id;pendingCodexAccount=null;pendingModel=null;sheetStatus='';renderSheet()
   }
   function pickModel(value){

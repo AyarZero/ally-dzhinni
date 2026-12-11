@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+## [0.1.8] — 2026-12-11
+
+### Fixed
+
+- Auto checks a second eligible Codex account before falling back to a lower-priority executor.
+- A confirmed quota stop preserves task context and completed steps. Unknown action outcomes wait for reconciliation.
+- Auto applies the same availability order in settings and during dispatch.
+
 ## [0.1.7] — 2026-12-06
 
 - Устранено зависание окна при плавной печати длинных незакрытых веб-ссылок; разбор ссылок и обрезка закрывающих скобок переведены на линейный алгоритм.

@@ -1,8 +1,127 @@
 {
-  "current": "0.1.7",
+  "current": "0.1.8",
   "birthday": "2026-11-23",
   "license": "MIT",
   "releases": [
+    {
+      "version": "v0.1.8",
+      "date": "2026-12-11",
+      "status": "released",
+      "ru": {
+        "title": "Режим «Авто»: продолжение при исчерпании лимита",
+        "summary": "AllY выбирает доступного исполнителя и сохраняет поручение при подтверждённой остановке по лимиту.",
+        "added": [
+          "Второй доступный аккаунт Codex проверяется до перехода к следующему исполнителю.",
+          "Если результат действия неизвестен, поручение ждёт сверки."
+        ]
+      },
+      "en": {
+        "title": "Auto mode: resume after a quota stop",
+        "summary": "AllY chooses an available executor and preserves the task on confirmed quota stops.",
+        "added": [
+          "An available second Codex account is checked before moving to the next executor.",
+          "When an action outcome is unknown, the task waits for reconciliation."
+        ]
+      },
+      "zh-CN": {
+        "title": "自动模式：额度用尽后继续",
+        "summary": "自动模式：额度用尽后继续",
+        "added": [
+          "AllY 会先检查第二个可用的 Codex 账号。已完成的步骤会保留，结果不明的操作等待核对。"
+        ]
+      },
+      "uk": {
+        "title": "Режим «Авто» після вичерпання ліміту",
+        "summary": "AllY перевіряє другий доступний обліковий запис Codex.",
+        "added": [
+          "Виконані кроки зберігаються, а дії з невідомим результатом чекають перевірки."
+        ]
+      },
+      "vi": {
+        "title": "Chế độ Tự động khi hết hạn mức",
+        "summary": "AllY kiểm tra tài khoản Codex thứ hai nếu có.",
+        "added": [
+          "Các bước đã hoàn thành được giữ lại; thao tác chưa rõ kết quả chờ xác minh."
+        ]
+      },
+      "hi": {
+        "title": "कोटा पूरा होने पर ऑटो मोड",
+        "summary": "कोटा पूरा होने पर ऑटो मोड",
+        "added": [
+          "AllY दूसरा उपलब्ध Codex खाता जाँचता है। पूरे हो चुके चरण सुरक्षित रहते हैं और अज्ञात परिणाम वाले कार्य सत्यापन की प्रतीक्षा करते हैं।"
+        ]
+      },
+      "ja": {
+        "title": "利用上限に達したときの自動モード",
+        "summary": "利用上限に達したときの自動モード",
+        "added": [
+          "AllY は利用可能な 2 つ目の Codex アカウントを確認します。完了した手順は保持され、結果が不明な操作は確認を待ちます。"
+        ]
+      },
+      "de": {
+        "title": "Automatikmodus bei ausgeschöpftem Kontingent",
+        "summary": "AllY prüft ein zweites verfügbares Codex-Konto.",
+        "added": [
+          "Abgeschlossene Schritte bleiben erhalten, Aktionen mit unklarem Ergebnis warten auf eine Überprüfung."
+        ]
+      },
+      "fr": {
+        "title": "Mode automatique lorsque le quota est épuisé",
+        "summary": "AllY vérifie si un second compte Codex est disponible.",
+        "added": [
+          "Les étapes terminées sont conservées et les actions au résultat incertain attendent une vérification."
+        ]
+      },
+      "he": {
+        "title": "מצב אוטומטי כשהמכסה נגמרת",
+        "summary": "AllY בודק חשבון Codex שני זמין.",
+        "added": [
+          "שלבים שהושלמו נשמרים ופעולות שתוצאתן אינה ידועה ממתינות לאימות."
+        ]
+      },
+      "ar": {
+        "title": "الوضع التلقائي عند نفاد الحصة",
+        "summary": "يتحقق AllY من توفر حساب Codex ثانٍ.",
+        "added": [
+          "تُحفظ الخطوات المكتملة وتنتظر الإجراءات ذات النتائج المجهولة التحقق."
+        ]
+      },
+      "es": {
+        "title": "Modo automático al agotar la cuota",
+        "summary": "AllY comprueba si hay una segunda cuenta de Codex disponible.",
+        "added": [
+          "Los pasos completados se conservan y las acciones con resultado incierto quedan pendientes de verificación."
+        ]
+      },
+      "pt-BR": {
+        "title": "Modo automático quando a cota acaba",
+        "summary": "O AllY verifica uma segunda conta Codex disponível.",
+        "added": [
+          "As etapas concluídas são preservadas e as ações com resultado desconhecido aguardam verificação."
+        ]
+      },
+      "ko": {
+        "title": "한도 소진 시 자동 모드",
+        "summary": "AllY는 사용 가능한 두 번째 Codex 계정을 확인합니다.",
+        "added": [
+          "완료한 단계는 보존하며 결과가 불확실한 작업은 확인을 기다립니다."
+        ]
+      },
+      "tr": {
+        "title": "Kota dolduğunda otomatik mod",
+        "summary": "AllY kullanılabilir ikinci Codex hesabını kontrol eder.",
+        "added": [
+          "Tamamlanan adımlar korunur, sonucu bilinmeyen işlemler doğrulamayı bekler."
+        ]
+      },
+      "id": {
+        "title": "Mode otomatis saat kuota habis",
+        "summary": "AllY memeriksa akun Codex kedua yang tersedia.",
+        "added": [
+          "Langkah yang selesai disimpan, sedangkan tindakan dengan hasil yang belum diketahui menunggu verifikasi."
+        ]
+      }
+    },
     {
       "version": "v0.1.7",
       "date": "2026-12-06",

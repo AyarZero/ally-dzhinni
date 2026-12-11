@@ -10,7 +10,7 @@ import { defaultExecutorSettings, normalizeExecutorSettings, executorCatalog } f
 import { AGY_DEFAULT_MODEL, AGY_CONTEXT_LIMIT, antigravityWindowTokens, readAntigravitySessionContext, resolveAntigravityModel, closeAntigravity } from './antigravity-cli.mjs'
 import { loadCachedModelCatalog, refreshModelCatalog, watchModelCatalog } from './model-catalog.mjs'
 import { claimBridgeGeneration } from './bridge-owner.mjs'
-import { isTokenator, tokenatorKey } from './tokenator.mjs'
+import { isTokenator } from './tokenator.mjs'
 import { createNeuroTeam } from './neuro-team.mjs'
 import { onLateClaude } from './claude-turn.mjs'
 import { splitOcenka } from './ocenki.mjs'
@@ -24,6 +24,7 @@ import { dshCompact } from './dsh-compact.mjs'
 import { enrichDeepseekUsage } from './dsh-context.mjs'
 import { evaluateCompactionLatch, recordCompactionOutcome, withCompactionDeadline } from './compaction-latch.mjs'
 import { createCodexAccounts } from './codex-accounts.mjs'
+import { codexLive } from './codex-live.mjs'
 import { helperRoster } from './helper-policy.mjs'
 import { quotaMetadata, consumeCodexReset } from './executor-probes.mjs'
 import { createWorkspaceStore } from './workspace-store.mjs'
@@ -90,6 +91,10 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
   let settingsMissing = saved.executorSettings === undefined
   try { saved.executorSettings = normalizeExecutorSettings(saved.executorSettings, defaultExecutorSettings()) }
   catch { saved.executorSettings = defaultExecutorSettings(); settingsMissing = true }
+  if (isTokenator(saved.executorSettings.claude.model)) {
+    saved.executorSettings.claude = defaultExecutorSettings().claude
+    settingsMissing = true
+  }
   const codexAccounts = createCodexAccounts({
     storage,
     repo,
@@ -101,7 +106,7 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
   const workspaceStore = workspace || createWorkspaceStore({ home: repo, storage })
   let codexSwitching = false, workspaceSwitching = false
   const agyModel = () => resolveAntigravityModel(saved.executorSettings?.antigravity?.model || AGY_DEFAULT_MODEL, saved.executorSettings?.antigravity?.reasoning)
-  const codexEnv = turns === nativeLocalTurns ? () => codexAccounts.activeEnv() : undefined
+  const codexEnv = accountQuota || turns === nativeLocalTurns ? () => codexAccounts.activeEnv() : undefined
   if (core.probes && typeof core.probes === 'object') core.probes = { ...core.probes, agyModel, ...(codexEnv ? { codexEnv } : {}) }
   else if (core.probes === undefined) core.probes = { agyModel, ...(codexEnv ? { codexEnv } : {}) }
   let expediting = false, reordering = false, stopping = false, steering = null
@@ -174,6 +179,17 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     })
   }
   if (policyMissing || settingsMissing) void persist()
+  const codexHome = codexAccounts.activeHome()
+  if (saved.codexHome !== codexHome) {
+    if (saved.conversation?.sessions) {
+      const sessions = { ...saved.conversation.sessions }
+      delete sessions.codex
+      saved.conversation = { ...saved.conversation, sessions, codexAccountChanged: true }
+    }
+    saved.localSessions = Object.fromEntries(Object.entries(saved.localSessions || {}).filter(([key]) => key !== 'codex' && !key.startsWith('codex:')))
+    saved.codexHome = codexHome
+    void persist()
+  }
   for (const item of [...saved.queue]) {
     const task = core.store.get(item.taskId)
     if (task.state === 'completed') {
@@ -274,15 +290,7 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
       .finally(() => { refreshing = null; emit() })
     return refreshing
   }
-  let reserveRoute = false
-  function viaTokenator(row) {
-    if (PARKED.has(row.executor)) return { ...row, observation: null }
-    if (row.executor !== 'claude' || !row.observation) return row
-    if (!reserveRoute && !isTokenator(saved.executorSettings.claude?.model)) return row
-    return { ...row, blocks: [], observation: { ...row.observation, observedAt: Date.now(), service: 'available',
-      auth: 'authenticated', modelAvailable: true, quota: { state: 'unknown', windows: [] } } }
-  }
-  core.registry.view = viaTokenator
+  core.registry.view = row => PARKED.has(row.executor) ? { ...row, observation: null } : row
   function paidAllowed(slot) {
     try { return createNeuroTeam({ storage, initialHelperRoster: helpers.snapshot() }).canLaunch(slot) } catch { return false }
   }
@@ -290,35 +298,58 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     const rows = core.registry.list().filter(row => ACTIVE.includes(row.executor))
     const { claudeVerified, preference: mode, order } = core.selection.options()
     const preference = item.assigned ?? mode
-    const excludedPaid = new Set()
+    const deepSeekAllowed = preference !== 'auto' || paidAllowed('deepseek')
     const candidates = rows.map(row => {
       const verdict = eligibility(row, { images: (item.images ?? []).length > 0, now: Date.now(), preference, claudeVerified })
-      const paidSlot = row.executor === 'claude' && isTokenator(saved.executorSettings.claude?.model) ? 'tokenator' : row.executor
-      if (mode === 'auto' && ['deepseek', 'tokenator'].includes(paidSlot) && !paidAllowed(paidSlot)) excludedPaid.add(row.executor)
-      const paidDisabled = preference === 'auto' && excludedPaid.has(row.executor)
+      const paidDisabled = row.executor === 'deepseek' && !deepSeekAllowed
       return { executor: row.executor, ...(paidDisabled ? { ...verdict, eligible: false, reason: 'paid_share_disabled' } : verdict),
         observation: row.observation ?? null }
     })
+    const autoOrder = order.filter(id => ACTIVE.includes(id) && (id !== 'deepseek' || deepSeekAllowed))
     const route = routeTask({ content: item.content, images: item.images ?? [], candidates,
-      preference: mode, assigned: item.assigned ?? undefined, order: ACTIVE })
-    if (route.executor) return route
-    return reserveFor(item, route, candidates, preference) ??
-      (excludedPaid.size ? { ...route, fallbackOrder: order.filter(id => !excludedPaid.has(id)) } : route)
+      preference: mode, assigned: item.assigned ?? undefined, order: autoOrder })
+    return !route.executor && preference === 'auto' ? { ...route, fallbackOrder: autoOrder } : route
   }
-  const UNKNOWN = ['status_stale', 'status_unknown', 'refresh_required']
-  function reserveFor(item, route, candidates, preference) {
-    if (preference !== 'auto' || route.source !== 'jinny' || !candidates.length) return null
-    if (!paidAllowed('tokenator')) return null
-    if (candidates.some(row => UNKNOWN.includes(row.reason))) return null
-    if ((item.images ?? []).length) return null  // картинки через чужую модель не подтверждены
-    const claude = core.registry.list().find(row => row.executor === 'claude')
-    if (claude?.observation?.service !== 'available') return null  // нужен установленный Claude Code CLI
-    const model = saved.executorSettings.tokenator?.model
-    if (!isTokenator(model)) return null
-    try { tokenatorKey({ repo }) } catch { return null }  // нет ключа агрегатора (OpenRouter) — запаса нет, очередь ждёт
-    return { executor: 'claude', source: 'jinny', reserve: true, model, taskType: route.taskType,
-      reason: 'запасной: Агрегатор · ' + model.slice('tokenator:'.length) + ' (' +
-        candidates.map(row => `${row.executor} — ${row.reason}`).join('; ') + ')' }
+  async function maybeAutoSwitchCodexAccount(item) {
+    const { preference, order } = core.selection.options()
+    if (preference !== 'auto' || !accountQuota || !codexAccounts.hasSecondary()) return
+    const assigned = normalizeAssignedExecutor(item.assigned)
+    const rank = order.indexOf('codex')
+    if (rank < 0 || !ACTIVE.includes('codex') || (assigned && assigned !== 'codex')) return
+    const planned = routeFor(item)
+    if (planned.executor && order.indexOf(planned.executor) <= rank) return
+    const row = core.registry.row('codex')
+    const verdict = eligibility(row, { preference })
+    const rejection = row.blocks.find(block => block.kind === 'quota')
+    if (verdict.quota !== 'exhausted' && !rejection) return
+    await refreshing
+    await codexAccounts.refreshForAutoSwitch(rejection?.at ?? 0)
+    await refreshing
+    if (closed || draining || paused || core.selectionStatus().mode !== 'auto') return
+    const updated = routeFor(item).executor
+    if (updated && order.indexOf(updated) <= rank) return
+    const { active } = codexAccounts.snapshot()
+    const previous = { conversation: saved.conversation, localSessions: saved.localSessions, codexHome: saved.codexHome }
+    try {
+      const decision = codexAccounts.autoSelect()
+      if (!decision.changed) return
+      if (turns === nativeLocalTurns) codexLive.closeAll()
+      const sessions = { ...saved.conversation?.sessions }
+      delete sessions.codex
+      saved.conversation = { ...saved.conversation, sessions, codexAccountChanged: true }
+      saved.localSessions = Object.fromEntries(Object.entries(saved.localSessions || {}).filter(([key]) => key !== 'codex' && !key.startsWith('codex:')))
+      saved.codexHome = codexAccounts.activeHome()
+      await persist()
+      await refresh()
+      const next = codexAccounts.snapshot().accounts.find(account => account.id === decision.to)
+      const name = next?.nick || (decision.to === 'secondary' ? 'Codex 2' : 'Codex 1')
+      hod({ text: `Авто: Codex переключён на аккаунт «${name}». У прежнего закончился лимит.`, at: Date.now() })
+    } catch (error) {
+      Object.assign(saved, previous)
+      codexAccounts.select(active)
+      await persist()
+      throw error
+    }
   }
   const QUOTA_REASONS = ['blocked_quota', 'quota_exhausted', 'budget_low']
   function quotaReset(row, now) {
@@ -427,32 +458,32 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     }
     const prepared = saved.queue.filter(value => value.state === 'prepared' && !receiptPending.has(value.id))
     if (!prepared.length) { clearReconnect(); return }
-    const firstRoute = prepared[0].images?.length ? routeFor(prepared[0]) : null
-    const imageBlockedHead = !!firstRoute && !firstRoute.executor && /images_unsupported|картинки/.test(firstRoute.reason || '')
-    const item = (imageBlockedHead && prepared.find(value => !(value.images?.length) && routeFor(value).executor)) || prepared[0]
-    const inputs = [item]
-    let length = item.content.length, images = item.images?.length || 0
-    for (const next of prepared.slice(prepared.indexOf(item) + 1)) {
-      const sameBatch = item.flushBatch ? next.flushBatch === item.flushBatch
-        : !next.flushBatch && (next.continueOf ?? null) === (item.continueOf ?? null)
-      if (!sameBatch || next.assigned !== item.assigned || item.command || next.command ||
-          length + next.content.length > 100000 || images + (next.images?.length || 0) > 20) break
-      if (next.images?.length && !images && !routeFor({ ...item, images: next.images }).executor) break
-      inputs.push(next); length += next.content.length; images += next.images?.length || 0
-    }
     dispatching = true
     let finishDispatch
     dispatchDone = new Promise(resolve => { finishDispatch = resolve })
     try {
+      await maybeAutoSwitchCodexAccount(prepared[0])
+      if (closed || draining || paused) return
+      const firstRoute = prepared[0].images?.length ? routeFor(prepared[0]) : null
+      const imageBlockedHead = !!firstRoute && !firstRoute.executor && /images_unsupported|картинки/.test(firstRoute.reason || '')
+      const item = (imageBlockedHead && prepared.find(value => !(value.images?.length) && routeFor(value).executor)) || prepared[0]
+      const inputs = [item]
+      let length = item.content.length, images = item.images?.length || 0
+      for (const next of prepared.slice(prepared.indexOf(item) + 1)) {
+        const sameBatch = item.flushBatch ? next.flushBatch === item.flushBatch
+          : !next.flushBatch && (next.continueOf ?? null) === (item.continueOf ?? null)
+        if (!sameBatch || next.assigned !== item.assigned || item.command || next.command ||
+            length + next.content.length > 100000 || images + (next.images?.length || 0) > 20) break
+        if (next.images?.length && !images && !routeFor({ ...item, images: next.images }).executor) break
+        inputs.push(next); length += next.content.length; images += next.images?.length || 0
+      }
       const route = routeFor({ ...item, content: inputs.map(value => value.content).join('\n\n'), images: inputs.flatMap(value => value.images || []) })
       item.route = route.executor ? route : null
       if (route.executor) {
         hod({ text: 'Маршрут: ' + route.executor + ' — ' + route.reason, at: Date.now() })
       }
-      reserveRoute = route.reserve === true
-      let ticket
       const resumeAt = Date.now()
-      try { ticket = await core.resume(item.taskId, route) } finally { reserveRoute = false }
+      const ticket = await core.resume(item.taskId, route)
       item.prepTrace = { routeAt: resumeAt, resumeMs: Date.now() - resumeAt,
         parts: (core.timing || []).slice(1).map((at, i) => at - core.timing[i]).join('/') }
       if (ticket.action !== 'dispatch') {
@@ -490,7 +521,7 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
       const turnExecutor = executor
       let replyNo = 0
       const isCurrent = () => !closed && activeTaskId === ticket.taskId && item.ticket?.attemptId === ticket.attemptId
-      job = runLocalTask({ repo, workspace: workspaceStore.current(), storage, core, item, saved, persist, inputs, codexEnv: turns === nativeLocalTurns ? () => codexAccounts.activeEnv() : null,
+      job = runLocalTask({ repo, workspace: workspaceStore.current(), storage, core, item, saved, persist, inputs, codexEnv,
         say: text => {
           if (!isCurrent() || item.ownerInterrupted) throw new Error('Ход больше не активен')
           return say(text, turnExecutor, {
@@ -507,7 +538,7 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
         }
         error = result.ok || result.handoff ? '' : result.error
         readOnly = false; writer = null
-        if (result.handoff) waiting = 'Исполнитель не начал работу — передаю сохранённую задачу другому.'
+        if (result.handoff) waiting = 'Попытка завершилась. Поручение сохранено в очереди.'
         else waiting = ''
       }).catch(failure => { item.state = 'uncertain'; error = 'Нужна сверка: ' + failure.message })
         .finally(async () => {
@@ -646,6 +677,7 @@ async function createDirectProvider({ repo, storage, core, generation, workspace
     if (hasMode && PARKED.has(data.mode)) throw new Error(`Исполнитель ${data.mode} на паузе (parked.json) — выбери Авто или другого исполнителя`)
     const policy = hasPolicy ? normalizeContextPolicy(data.contextPolicy, saved.contextPolicy) : saved.contextPolicy
     const executors = hasExecutors ? normalizeExecutorSettings(data.executorSettings, saved.executorSettings) : saved.executorSettings
+    if (isTokenator(executors.claude.model)) throw new Error('Модели агрегаторов доступны только помощницам')
     const prevAgyModel = agyModel()
     if (hasMode) await core.setSelection(data.mode)
     saved.contextPolicy = policy; saved.executorSettings = executors

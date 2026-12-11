@@ -3,11 +3,10 @@
 // the task class, and the owner's explicit words. Reasoning depth, model quality and other
 // unobserved traits are never stated as facts; when nothing is confirmed, the router says so.
 import { classifyTask } from './chronicle-bridge.mjs'
+import { AUTO_ORDER, EXECUTORS } from '../core/executor-catalog.mjs'
 
-// Claude Code главный, Codex второй; в Auto Claude
-// допускается после живой проверки (claudeVerified). Запасной — Агрегатор (direct-provider, reserveRoute).
-export const ROUTE_ORDER = ['claude', 'codex', 'deepseek']
-export const DIRECT_EXECUTORS = [...ROUTE_ORDER, 'antigravity']
+export const ROUTE_ORDER = AUTO_ORDER
+export const DIRECT_EXECUTORS = EXECUTORS
 export const ASSIGN_PREFIX = /^\s*(codex|claude|deepseek|dsh|antigravity|agy)\s*:\s*/i
 const ASSIGN_ALIAS = { dsh: 'deepseek', agy: 'antigravity' }
 export const normalizeAssignedExecutor = name => {
@@ -22,7 +21,6 @@ export function routeTask({ content = '', images = [], candidates = [], preferen
   const text = String(content), hasImages = (images?.length ?? 0) > 0
   const kind = classifyTask(text)
   const byId = Object.fromEntries(candidates.map(row => [row.executor, row]))
-  // Antigravity добавляется вручную; в автоматическую смену ведущей пока не входит.
   const eligible = candidates.filter(row => row.eligible && order.includes(row.executor))
   // 1. The owner's explicit word beats every other rule for this one turn.
   const match = ASSIGN_PREFIX.exec(text)

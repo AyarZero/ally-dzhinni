@@ -26,7 +26,15 @@ function codexResetTimes(windows = []) {
 
 export const isCodexQuotaMessage = message => /you[’']ve hit your usage limit/i.test(message)
 
-export function interruptedNotice({ executor, message = '', failure, sameSession = false, quotaWindows }) {
+export function interruptedNotice({ executor, message = '', failure, sameSession = false, quotaWindows, handoff = false, snapshotSaved = false }) {
+  if (executor === 'antigravity' && ['quota_exhausted', 'rate_limited'].includes(failure?.kind)) {
+    const cause = failure.kind === 'quota_exhausted' ? 'Исчерпана личная квота Antigravity.' : 'Antigravity ограничил скорость запросов (429).'
+    const reset = Number.isFinite(failure.resetAt) ? ` По данным Google, сброс ${resetTime(failure.resetAt)}.` : ''
+    const saved = snapshotSaved ? ' Сохранила точку продолжения.' : ''
+    const next = handoff ? 'Поручение осталось в очереди и продолжится, когда будет доступен исполнитель.'
+      : 'Сначала сверю результат прерванной попытки. Автоматического повтора не будет.'
+    return `${cause}${reset} Ход остановлен.${saved}\n\n${next}`
+  }
   // Codex can send an English quota error before the metadata refresh catches up.
   // Translate its presentation without promoting this text into a quota observation.
   if (failure?.kind === 'quota_exhausted' || executor === 'codex' && isCodexQuotaMessage(message)) {

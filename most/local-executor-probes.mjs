@@ -167,8 +167,10 @@ export async function probeAntigravity({ clock = Date.now, agyStatus = antigravi
     ? value.quota : { state: 'unknown', windows: [] }
   const quota = Array.isArray(value.quotaGroups) && value.quotaGroups.length
     ? { ...baseQuota, groups: value.quotaGroups } : baseQuota
+  const regionDenied = value.reason === 'agy_region_ineligible'
+  const modelAvailable = value.authenticated && value.accessConfirmed !== false
   return observation({ executor:'antigravity', source:'antigravity-cli-models', observedAt:clock(),
-    service:value.installed ? 'available' : 'unavailable', auth:value.authenticated ? 'authenticated' : 'unknown',
-    model:modelRow, modelAvailable:value.authenticated, quota,
-    capabilities:{images:true,tools:true}, reason:value.authenticated ? (quota.windows?.length ? 'agy_quota_checked' : 'agy_models_checked_quota_unknown') : 'agy_login_or_network_unknown' })
+    service:value.installed && !regionDenied ? 'available' : 'unavailable', auth:value.authenticated ? 'authenticated' : 'unknown',
+    model:modelRow, modelAvailable, quota, capabilities:{images:true,tools:true},
+    reason:value.reason ?? (modelAvailable ? 'agy_quota_checked' : value.authenticated ? 'agy_models_checked_quota_unknown' : 'agy_login_or_network_unknown') })
 }
